@@ -1,0 +1,58 @@
+Freefall for Windows — 个人非商业使用许可 1.0
+Freefall for Windows Personal Noncommercial License 1.0
+
+Copyright (c) 2026 wawo-123，限于许可人享有权利的原创贡献。
+
+一、适用范围
+
+“许可人”指本项目 GitHub 账号 wawo-123 所代表的权利人。“适用内容”指
+本 Windows 版本中许可人有权许可的原创代码、修改、文档及界面素材。
+上游 Freefall 的原有代码及其他第三方材料不属于适用内容。其各自的许可
+继续有效。上游 MIT 许可及版权声明全文见 LICENSE-UPSTREAM。混合文件中，
+本许可仅适用于许可人的原创增量。此前已合法取得的授权不受影响。
+
+二、个人免费使用
+
+在遵守本许可的前提下，许可人授予自然人全球性、免费、非独占的权利，
+允许其为个人非商业目的下载、复制、安装、运行、研究、修改适用内容，
+并以免费方式与他人分享源代码、构建产物及修改版。个人学习、自用、
+兴趣项目及非商业演示均属允许范围。
+
+分享时须随附本许可及适用的第三方许可，保留原版权和署名声明，标明
+已作出的修改，不得暗示获得官方背书。接收者直接依据本许可获得相同
+的个人非商业权利。公开展示、浏览和按代码托管平台条款进行的站内
+派生不构成商用授权。
+
+三、商业使用须事先取得许可人的书面授权
+
+商业使用指为经营活动、营利或获取商业利益而使用、修改、部署或分发
+适用内容。包括企业内部业务部署、用于有偿客户项目、集成到商业产品、
+提供付费或广告支持的托管服务、收费分发、转售、预装及商业化二次开发。
+免费向终端用户提供服务、修改名称、重新打包或通过其他主体提供服务，
+均不免除商业使用的授权要求。个人以营利为目的使用同样适用本条。
+
+四、其他权利与终止
+
+本许可不授予商标或品牌背书权，不限制适用法律赋予用户的法定权利。
+许可人不因用户使用本软件而取得用户输入或输出的权利。未在本许可中
+明确授予的权利由各权利人保留。超出授权范围的用途请事先取得书面
+许可。违反本许可时，本许可授予违规方的权利终止。上游材料的独立
+授权不受影响。
+
+五、免责声明
+
+在适用法律允许的范围内，适用内容按现状提供，不附带任何明示或默示
+保证。许可人不保证识别、模型输出或桌面操作准确无误。在法律允许的
+范围内，许可人不对因使用或无法使用适用内容而产生的损失承担责任。
+
+授权申请见 COMMERCIAL.md
+https://github.com/wawo-123/freefall-win/issues/new?template=commercial.yml
+
+English summary (the Chinese terms above govern)
+Individuals may use, study, modify and share the covered contributions free
+of charge for personal, noncommercial purposes. Preserve all notices and
+licenses and identify your changes. Commercial use, including internal
+business deployment, paid client work and commercial redistribution,
+requires prior written permission from wawo-123. Other rights are reserved.
+The original Freefall code remains under its own MIT license. Third-party
+materials retain their respective licenses. No warranty is provided.
