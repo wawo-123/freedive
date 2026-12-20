@@ -1,0 +1,22 @@
+name: 商用授权申请 / Commercial licensing
+description: 向维护者申请 Windows 版原创增量的商业使用授权
+title: "[商用授权] "
+body:
+  - type: markdown
+    attributes:
+      value: "此处公开可见。请勿填写隐私信息、公司内部资料或访问密钥。申请本身不构成授权。"
+  - type: textarea
+    id: use
+    attributes:
+      label: 使用场景 / Intended use
+      description: 企业内部使用、商业集成、客户交付或其他用途。若需保密，请仅注明希望私下沟通。
+    validations:
+      required: true
+  - type: input
+    id: scale
+    attributes:
+      label: 预计规模和授权期限 / Scale and term
+  - type: textarea
+    id: distribution
+    attributes:
+      label: 版本、修改和分发计划 / Version, modifications and distribution

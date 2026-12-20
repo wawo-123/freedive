@@ -1,0 +1,70 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "freefall"
+version = "0.1.0"
+description = "Freefall for Windows — Chinese voice control, on-screen feedback, and verified desktop actions"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11"
+authors = [{ name = "wawo-123" }, { name = "Freefall contributors" }]
+classifiers = [
+  "Operating System :: Microsoft :: Windows",
+  "Programming Language :: Python :: 3",
+]
+dependencies = [
+  "mcp>=1.26.0,<2",
+  "click>=8.1.0",
+  "cryptography>=43.0.0",
+  "httpx>=0.27.0",
+  "httpx-sse>=0.4.0",
+  "anyio>=4.4.0",
+  "jsonschema>=4.20.0",
+  "pydantic>=2.8.0",
+  "pydantic-settings>=2.4.0",
+  "python-dotenv>=1.0.0",
+  "websockets>=14.0",
+  "msgpack>=1.0.8",
+  "pillow>=10.4.0",
+  "mss>=9.0.1",
+  "uvicorn>=0.30.0",
+  "starlette>=0.38.0",
+  "sse-starlette>=2.0.0",
+  "winrt-Windows.Media.Ocr>=3.2.1,<4; sys_platform == 'win32' and implementation_name == 'cpython' and python_version < '3.14'",
+  "winrt-Windows.Globalization>=3.2.1,<4; sys_platform == 'win32' and implementation_name == 'cpython' and python_version < '3.14'",
+  "winrt-Windows.Graphics.Imaging>=3.2.1,<4; sys_platform == 'win32' and implementation_name == 'cpython' and python_version < '3.14'",
+  "winrt-Windows.Storage.Streams>=3.2.1,<4; sys_platform == 'win32' and implementation_name == 'cpython' and python_version < '3.14'",
+  "winrt-Windows.Foundation>=3.2.1,<4; sys_platform == 'win32' and implementation_name == 'cpython' and python_version < '3.14'",
+  "winrt-Windows.Foundation.Collections>=3.2.1,<4; sys_platform == 'win32' and implementation_name == 'cpython' and python_version < '3.14'",
+  "pywin32>=306; sys_platform == 'win32'",
+  "PySide6>=6.7.0; sys_platform == 'win32'",
+  "sounddevice>=0.5.0; sys_platform == 'win32'",
+  "PyAudioWPatch==0.2.12.9; sys_platform == 'win32' and platform_machine == 'AMD64' and implementation_name == 'cpython' and python_version < '3.14'",
+  "aec-audio-processing==1.0.1; sys_platform == 'win32' and platform_machine == 'AMD64' and implementation_name == 'cpython' and python_version < '3.14'",
+  "faster-whisper>=1.1.0; sys_platform == 'win32'",
+  "uiautomation>=2.0.20; sys_platform == 'win32'",
+  "comtypes>=1.2.0; sys_platform == 'win32'",
+  "numpy>=1.26.0; sys_platform == 'win32'",
+  "pypinyin>=0.53,<1",
+]
+
+[project.optional-dependencies]
+voice = ["sounddevice>=0.5.0"]
+dev = ["pytest>=8.0.0"]
+
+[project.urls]
+Repository = "https://github.com/wawo-123/freefall-win"
+Issues = "https://github.com/wawo-123/freefall-win/issues"
+
+[project.scripts]
+freefall = "freefall.cli:main"
+freefall-app = "freefall.winapp.main:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
