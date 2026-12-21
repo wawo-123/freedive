@@ -297,3 +297,35 @@ def test_loop_skips_duplicate_type_unless_cleared():
     assert [v for v, _ in executed] == ["type", "press", "press", "type"]
     assert any("skipped: duplicate type" in c for c in loop.confirmed)
 
+
+@pytest.mark.parametrize("phrase, expected", [
+    ("再计算一下1906乘以个38。", ("expr", "1906*38")),
+    ("我说的是1906×38。", ("expr", "1906*38")),
+    ("不是，是1906×38。", ("expr", "1906*38")),
+    ("改成38乘以一个50加个6", ("expr", "38*50+6")),
+    ("1906×38", ("expr", "1906*38")),
+    ("再把它乘以个100", ("op", "*100")),
+    ("打开记事本", None),
+    ("关闭计算器", None),
+])
+def test_calculator_followup_spoken_filler_and_corrections(phrase, expected):
+    assert instant.calculator_followup(phrase) == expected
+
+
+def test_calculation_handles_spoken_ge_filler():
+    intent = instant.calculation("打开计算器，计算1906乘以个38。")
+    assert intent is not None and intent.utility == "calculator" and intent.text == "1906*38"
+
+
+def test_run_guard_stops_blind_click_flood_at_12():
+    from freedive.brain.guard import RunGuard
+    from freedive.commands import parse_line
+
+    g = RunGuard()
+    g.begin_turn()
+    sig = None
+    for i in range(13):
+        sig = g.check_command(parse_line(f"click {100 + i * 25} 200"))
+    assert sig is not None and sig.severity == "stop" and sig.reason == "turn_command_flood"
+
+

@@ -130,7 +130,7 @@ class RunGuard:
         warn_threshold: int = 3,
         stop_threshold: int = 5,
         click_radius_px: int = 10,
-        max_turn_mutating: int = 32,
+        max_turn_mutating: int = 12,
     ) -> None:
         self.warn_threshold = max(2, warn_threshold)
         self.stop_threshold = max(self.warn_threshold + 1, stop_threshold)

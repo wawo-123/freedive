@@ -2639,7 +2639,9 @@ class FreefallWindowsClient:
                 expected = instant._safe_eval_math(f"({cur_val}){payload}") if cur_val is not None else None
                 display_expr = f"{cur_val:g}{payload}" if cur_val is not None else payload
             else:
-                lines = ("press escape", f'type "{payload}"', "press return")
+                need_sci = "(" in payload or (any(c in payload for c in "+-") and any(c in payload for c in "*/"))
+                lines = (("press alt+2", "press escape", f'type "{payload}"', "press return")
+                         if need_sci else ("press escape", f'type "{payload}"', "press return"))
                 expected = instant._safe_eval_math(payload)
                 display_expr = payload
             def check():
@@ -2649,11 +2651,13 @@ class FreefallWindowsClient:
                     raise utilities.Unverified("计算器窗口已变化，已停止")
             def post_all():
                 for line in lines:
-                    if line == "press escape":
+                    if line in ("press escape", "press alt+2"):
                         utilities._calculator_buttons(win, "0", check, ready_only=True)
                         check()
                         for ev in plan_events(parse_line(line), None, HeldState()):
                             self._backend.post(ev)
+                        if line == "press alt+2":
+                            time.sleep(0.12)
                     else:
                         utilities._calculator_buttons(win, "=" if line == "press return" else payload, check)
             await asyncio.to_thread(post_all)

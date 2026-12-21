@@ -729,14 +729,18 @@ class Brain:
 
         done_queued = False
         edit_sent = False
+        non_draw_cmds = 0
+        turn_capped = False
 
         def handle(parsed: list, now: float, ls: float | None) -> None:
-            nonlocal n_cmds, done_queued, edit_sent
+            nonlocal n_cmds, done_queued, edit_sent, non_draw_cmds, turn_capped
             pt = getattr(self.provider, "timing", None)
             headers_t = _mono_to_session(self.clock, getattr(pt, "headers_at", None))
             for p in parsed:
                 if game and n_cmds:
                     break  # Multiple lines can arrive in a single stream chunk.
+                if turn_capped or self.killswitch.stopped or self.interrupted.is_set():
+                    break
                 if done_queued:
                     # `done` ends the turn: lines the model wrote after it never run.
                     self.print(f"ignored after done: {p.raw}")
@@ -759,6 +763,14 @@ class Brain:
                         continue
                     if p.verb in MUTATING or p.verb in ("inspect", "move"):
                         edit_sent = True
+                if (not self.cfg.dry_run and not self.cfg.guide
+                        and p.verb not in ("stroke", "drag", "scroll", "done", "say", "note")):
+                    non_draw_cmds += 1
+                    if non_draw_cmds > 14:
+                        turn_capped = True
+                        self.feedback.append("Per-turn action cap reached; inspect the fresh screenshot before acting again.")
+                        self._log("turn_cap", turn=turn, queued=n_cmds)
+                        break
                 n_cmds += 1
                 t = ActionTiming(
                     turn=turn,
@@ -826,7 +838,7 @@ class Brain:
                 if "\n" in chunk:
                     parsed = parser.feed(chunk)
                     handle(parsed, now, line_start)
-                    if (game and n_cmds) or edit_sent or (self.cfg.video_edit and done_queued):
+                    if (game and n_cmds) or edit_sent or turn_capped or (self.cfg.video_edit and done_queued):
                         stopped = True  # no further lines can be used on this frame
                         break
                     line_start = now if parser.buffer.strip() else None

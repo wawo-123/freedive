@@ -331,15 +331,22 @@ def _normalize_math_expr(raw: str) -> str | None:
     s = re.sub(r"[左前开][括扩]号", "(", s)
     s = re.sub(r"[右后闭][括扩]号", ")", s)
     s = re.sub(r"[括扩]号([^()（）括扩]+?)[括扩]号", r"(\1)", s)
+    # Strip spoken filler "个/一个/一下" between an operator and the next operand BEFORE Chinese number conversion
+    # (so "乘以一个50" does not turn into "乘以1个50").
+    s = re.sub(
+        r"((?:乘以|乘上|乘|除以|除|加上|加到|加|减去|减掉|减|[×÷*/+\-]))(?:一?个|一下)(?=[0-9零〇一二两三四五六七八九十百千万亿(（])",
+        r"\1",
+        s,
+    )
     s = _replace_zh_numbers(s)
     # Spoken “乘以个括号五加二” scopes the final sum only.
     s = re.sub(r"((?:乘以?|除以?|[×÷*/]))(?:一?个)?[括扩]号(\d+(?:[加减+-]\d+)+)$", r"\1(\2)", s)
     s = re.sub(r"(^|[+\-*/(])负(?=\d)", r"\1-", s)
     for a, b in (
-        ("乘以", "*"), ("乘", "*"), ("×", "*"), ("✕", "*"), ("＊", "*"), ("x", "*"), ("X", "*"),
+        ("乘以", "*"), ("乘上", "*"), ("乘", "*"), ("×", "*"), ("✕", "*"), ("＊", "*"), ("x", "*"), ("X", "*"),
         ("除以", "/"), ("除", "/"), ("÷", "/"), ("／", "/"),
-        ("加上", "+"), ("加", "+"), ("＋", "+"),
-        ("减去", "-"), ("减", "-"), ("－", "-"), ("—", "-"),
+        ("加上", "+"), ("加到", "+"), ("加", "+"), ("＋", "+"),
+        ("减去", "-"), ("减掉", "-"), ("减", "-"), ("－", "-"), ("—", "-"),
         ("（", "("), ("）", ")"), ("点", "."),
     ):
         s = s.replace(a, b)
@@ -440,12 +447,21 @@ def calculator_followup(text: str) -> tuple[str, str] | None:
         w = m_en.group(1).lower()
         op = "*" if w in ("multiply", "times") else "/" if w == "divide" else "+" if w in ("add", "plus") else "-"
         return ("op", f"{op}{m_en.group(2)}")
-    # Fresh calc continuation: "接着计算38×5" / "再算一下：三十五乘以六" / "再接上一个210加8"
-    m2 = re.fullmatch(r"(?:接着|继续|再)(?:接上(?:一?个)?|计算一下|计算|算一下|算一算|算下|算)[，,、：:\s]*(.+)", phrase)
+    # Fresh calc continuation / spoken correction:
+    # "接着计算38×5" / "再计算一下1906乘以个38" / "我说的是1906×38" / "改成1906×38" / bare "1906×38"
+    m2 = re.fullmatch(
+        r"(?:(?:接着|继续|再)(?:接上(?:一?个)?|计算一下|计算|算一下|算一算|算下|算)|"
+        r"(?:我说的是|我说是|说的是|不是[，, ]*是?|不对[，, ]*是?|改成|改为|换成|重新计算|重新算|重算|"
+        r"计算一下|计算|算一下|算一算|算下|算|求一下|求|应该是|是要算|要算|直接算))[，,、：:\s]*(.+)",
+        phrase,
+    )
     if m2:
         expr = _normalize_math_expr(m2.group(1))
         if expr and _safe_eval_math(expr) is not None:
             return ("expr", expr)
+    bare_expr = _normalize_math_expr(phrase)
+    if bare_expr and _safe_eval_math(bare_expr) is not None:
+        return ("expr", bare_expr)
     return None
 
 
