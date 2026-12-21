@@ -375,6 +375,9 @@ class FreefallWindowsClient:
             if hits:
                 self.cb.on_log("voice", f"自定义词汇替换 · {mapped}")
                 raw_text = mapped
+            if focused_edit.is_paint(focused_edit.foreground()):
+                if expanded := instant.paint_in_paint_app(raw_text):
+                    raw_text = expanded
         text, context = self._restore_request(raw_text)
         if not text:
             return
@@ -1434,6 +1437,9 @@ class FreefallWindowsClient:
             if not reply and not in_notepad and not instant.focused_edit(text) and not antigravity_message(text):
                 mapped, _ = custom_vocab.apply_vocab(text)
                 text = repair_spoken_command(mapped)
+                if not stop and focused_edit.is_paint(window or self._foreground()):
+                    if expanded := instant.paint_in_paint_app(text):
+                        text = expanded
             if not reply and not stop and self._server_utilities and not self._busy and not instant.screen_annotation(text):
                 text, reply = utilities.spoken(text, self._last_search, window or self._foreground())
             # A pre-cached plan is valid only for the exact transcript; a

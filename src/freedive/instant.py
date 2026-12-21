@@ -177,7 +177,7 @@ _ZH_SITE_URLS: dict[str, str] = {
 _ZH_SEARCH = re.compile(
     r"^(?:(?:打开|启动|用|在)?(?:浏览器|谷歌浏览器|火狐浏览器|edge(?:浏览器)?|chrome(?:浏览器)?|firefox(?:浏览器)?)(?:并|去|来|的)?[，,、 ]*)?"
     r"(?:(?:打开|启动|用|在)?(百度|必应|谷歌|google|bing|baidu|bilibili|b站|哔哩哔哩|知乎|zhihu|github|油管|youtube|淘宝|taobao|京东|jd)(?:里|中|上)?(?:并|去|来|然后)?)?"
-    r"[，,、 ]*(?:搜索一下|搜索|搜一下|查一下|查找|查询)[，,、 ]*(.+)$",
+    r"[，,、 ]*(?:搜索一下|搜一下|搜一搜|搜索|查询一下|查一下|查一查|查找一下|查找|查询)[，,、 ]*(.+)$",
     re.I,
 )
 _EN_SEARCH = re.compile(
@@ -920,6 +920,28 @@ def resume_paint(text: str) -> bool:
         r"(?:那你|你|请你|请|帮我)?(?:可以)?(?:接着继续|继续|接着)"
         r"(?:画(?:图|画)?|绘画|画完|完成)?(?:刚才的(?:画|任务|绘画))?(?:吧|啊|呀|了)?",
         phrase))
+
+
+_PAINT_SHAPES = (
+    r"三角形|直角三角形|等边三角形|等腰三角形|正方形|长方形|矩形|圆形|圆|椭圆形|椭圆|"
+    r"菱形|梯形|平行四边形|五边形|六边形|多边形|五角星|六角星|星星|爱心|心形|箭头|直线|虚线|波浪线|笑脸|哭脸|"
+    r"太阳|月亮|云朵|小房子|房子|大树|小树|花朵|玫瑰花|向日葵|小猫|小狗|小鱼|小鸟|蝴蝶|雪人|山峰|长城"
+)
+_PAINT_BARE_SHAPE = re.compile(
+    rf"^(?:(?:一个|一只|一朵|一颗|一棵|一条|一根|一幅|一张|个)?(?:简单的|简单|大一点的|大的|小的|红色的|蓝色的|绿色的|黄色的|黑色的|彩色的|空心的|实心的)?)*(?:{_PAINT_SHAPES})$"
+)
+
+
+def paint_in_paint_app(text: str) -> str:
+    """When Windows Paint is already foreground, turn a bare shape/subject (or onset-clipped ASR) into '画...'."""
+    if not isinstance(text, str):
+        return ""
+    raw = text.strip().rstrip("。！!.？? ").strip()
+    if not raw or len(raw) > 20 or match(raw) or shortcut(raw) or focused_edit(raw) or windows_utility(raw) or screen_annotation(raw):
+        return ""
+    if _PAINT_BARE_SHAPE.fullmatch(raw):
+        return f"画{raw}"
+    return ""
 
 
 def screen_annotation(text: str) -> str:

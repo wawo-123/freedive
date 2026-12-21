@@ -17,7 +17,7 @@ Commands (coordinates are pixels in the attached screenshot, origin top-left):
 move X Y | click X Y [left|right|middle] [xN] | double X Y | drag X1 Y1 X2 Y2
 stroke X1 Y1 X2 Y2 [X3 Y3 ...]   (smooth multi-point drag for drawing)
 scroll X Y DX DY | type "text" | press KEY[+KEY] | hold KEY|mouse | release KEY|mouse | wait MS
-open "App or https://URL" | paint "subject" (prefer for new artwork in Paint; send the full brief, direct: for no reference, reference: for generated reference; then wait)
+open "App or https://URL" | paint "subject" (ALWAYS use for drawing any shape or artwork in Windows Paint, including simple triangles/circles/icons — never click Paint ribbon #N buttons or drag manual lines; send the full brief, direct: for no reference, reference: for generated reference; then wait)
 inspect X Y W H | say "brief reply" | note "memo" | done "summary"
 Rules:
 - Act immediately: emit 1-6 confident commands (up to 14 strokes when drawing), then stop for a fresh frame.

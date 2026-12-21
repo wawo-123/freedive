@@ -28,8 +28,7 @@ def foreground() -> int:
     return win32gui.GetForegroundWindow()
 
 
-def is_notepad(hwnd: int) -> bool:
-    """Use process identity only. Never read document names/text for speech hints."""
+def _is_foreground_exe(hwnd: int, exe_name: str) -> bool:
     if not hwnd:
         return False
     try:
@@ -41,9 +40,19 @@ def is_notepad(hwnd: int) -> bool:
             exe = os.path.basename(win32process.GetModuleFileNameEx(handle, 0))
         finally:
             handle.Close()
-        return exe.casefold() == "notepad.exe" and hwnd == foreground()
+        return exe.casefold() == exe_name and hwnd == foreground()
     except Exception:
         return False
+
+
+def is_notepad(hwnd: int) -> bool:
+    """Use process identity only. Never read document names/text for speech hints."""
+    return _is_foreground_exe(hwnd, "notepad.exe")
+
+
+def is_paint(hwnd: int) -> bool:
+    """True when Windows Paint (mspaint.exe) is the foreground window."""
+    return _is_foreground_exe(hwnd, "mspaint.exe")
 
 
 _WEB_CONTAINER_CLASSES = frozenset({"WebView", "Chrome_RenderWidgetHostHWND", "Intermediate D3D Window"})

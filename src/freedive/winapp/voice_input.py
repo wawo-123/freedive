@@ -158,7 +158,7 @@ class SpeechGate:
     def __init__(self, check_onset=None):
         self.check_onset = check_onset
         self.noise = 45.0
-        self.preroll = deque(maxlen=10)
+        self.preroll = deque(maxlen=16)
         self.initial = []
         self.background = deque(maxlen=30)
         self.reset()

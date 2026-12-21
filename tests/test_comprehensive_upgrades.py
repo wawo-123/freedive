@@ -329,3 +329,17 @@ def test_run_guard_stops_blind_click_flood_at_12():
     assert sig is not None and sig.severity == "stop" and sig.reason == "turn_command_flood"
 
 
+def test_paint_in_paint_app_and_search_query_trim():
+    assert instant.paint_in_paint_app("三角形") == "画三角形"
+    assert instant.paint_in_paint_app("一个简单的三角形。") == "画一个简单的三角形"
+    assert instant.paint_in_paint_app("五角星") == "画五角星"
+    assert instant.paint_in_paint_app("保存") == ""
+    assert instant.paint_in_paint_app("关闭画图") == ""
+    assert instant.paint_in_paint_app("画一个三角形") == ""
+    m = instant.match("帮我查询一下北京明天的天气。")
+    assert m is not None and m.kind == "open"
+    assert "%E4%B8%80%E4%B8%8B" not in m.text  # must not leave stray "一下" in search query
+    assert "%E5%8C%97%E4%BA%AC" in m.text
+
+
+
