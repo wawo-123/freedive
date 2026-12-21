@@ -358,8 +358,8 @@ wheels = [
 ]
 
 [[package]]
-name = "freefall"
-version = "0.1.0"
+name = "freedive-win"
+version = "0.1.1"
 source = { editable = "." }
 dependencies = [
     { name = "aec-audio-processing", marker = "python_full_version < '3.14' and implementation_name == 'cpython' and platform_machine == 'AMD64' and sys_platform == 'win32'" },
