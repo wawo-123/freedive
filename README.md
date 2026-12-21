@@ -52,7 +52,7 @@
 
 ### 3. AI 绘图引擎 · 玫瑰花逐笔绘制过程 / Painting Studio · Rose Drawing Process
 
-> 展示 Freedive 绘图引擎的双路径运笔回放：左侧为**自由运笔矢量曲线模式（33 笔）**，右侧为**参考底图拆笔分层上色模式（687 笔逐层敷色）**，最终在 Windows 画图中逐笔执行并支持多轮视觉复核与局部改色。
+> 展示 Freedive 绘图引擎的双路径运笔回放：左侧为**自由运笔矢量曲线模式（33 笔）**，右侧为**参考底图拆笔分层上色模式（687 笔逐层敷色）**，最终在 Windows 画图中逐笔执行并支持多轮视觉复核与局部改色。[下载/查看原画质 MP4](docs/demos/rose-drawing.mp4)
 
 <p align="center">
   <img src="docs/demos/rose-drawing.gif" width="780" alt="Freedive 玫瑰花逐笔绘制过程演示（自由运笔与底图拆笔分层上色）">

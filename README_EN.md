@@ -50,7 +50,7 @@
 
 ### 3. Painting Studio · Rose Stroke-by-Stroke Process
 
-> Side-by-side playback of Freedive's dual-path painting engine: **Freehand Vector Curves (33 strokes)** on the left and **Reference Underlay Layered Decomposition (687 brush strokes)** on the right, executed stroke by stroke inside Windows Paint with multi-round visual review and in-place recoloring.
+> Side-by-side playback of Freedive's dual-path painting engine: **Freehand Vector Curves (33 strokes)** on the left and **Reference Underlay Layered Decomposition (687 brush strokes)** on the right, executed stroke by stroke inside Windows Paint with multi-round visual review and in-place recoloring. [View original MP4](docs/demos/rose-drawing.mp4)
 
 <p align="center">
   <img src="docs/demos/rose-drawing.gif" width="780" alt="Freedive rose stroke-by-stroke painting process demo">
