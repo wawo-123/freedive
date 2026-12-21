@@ -42,7 +42,15 @@
   <img src="docs/demos/screen-annotation.gif" width="760" alt="Freedive 实时屏幕问答与悬浮画圈标注实景演示">
 </p>
 
-### 2. AI 绘图引擎 · 玫瑰花逐笔绘制过程 / Painting Studio · Rose Drawing Process
+### 2. 极速连续语音操控 · 记事本建档与连续听写 / Ultra-Fast Voice Automation & Continuous Dictation
+
+> 语音指令：「打开记事本，记录一下明天我要去吃个烤鸡」—— **0.7 秒**完成打开记事本、聚焦编辑区与正文写入，随即自然续说「再加一行，我还要吃个烤鸭」实现连续多轮语音接续执行。[下载/查看原画质 MP4](docs/demos/voice-notepad.mp4)
+
+<p align="center">
+  <img src="docs/demos/voice-notepad.gif" width="760" alt="Freedive 0.7 秒语音操控记事本与连续听写实景演示">
+</p>
+
+### 3. AI 绘图引擎 · 玫瑰花逐笔绘制过程 / Painting Studio · Rose Drawing Process
 
 > 展示 Freedive 绘图引擎的双路径运笔回放：左侧为**自由运笔矢量曲线模式（33 笔）**，右侧为**参考底图拆笔分层上色模式（687 笔逐层敷色）**，最终在 Windows 画图中逐笔执行并支持多轮视觉复核与局部改色。
 

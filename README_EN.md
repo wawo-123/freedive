@@ -40,7 +40,15 @@
   <img src="docs/demos/screen-annotation.gif" width="760" alt="Freedive real-time on-screen Q&A and overlay circle annotation demo">
 </p>
 
-### 2. Painting Studio · Rose Stroke-by-Stroke Process
+### 2. Sub-Second Voice Automation · Notepad Launch & Continuous Dictation
+
+> Voice command: *"Open Notepad and write down that I'm getting roast chicken tomorrow"* — launches Notepad, focuses the editor, and types the text in **0.7 s**, immediately followed by a natural voice follow-up (*"Add another line, I also want roast duck"*) for seamless multi-turn execution. [View original MP4](docs/demos/voice-notepad.mp4)
+
+<p align="center">
+  <img src="docs/demos/voice-notepad.gif" width="760" alt="Freedive 0.7s voice Notepad automation and continuous dictation demo">
+</p>
+
+### 3. Painting Studio · Rose Stroke-by-Stroke Process
 
 > Side-by-side playback of Freedive's dual-path painting engine: **Freehand Vector Curves (33 strokes)** on the left and **Reference Underlay Layered Decomposition (687 brush strokes)** on the right, executed stroke by stroke inside Windows Paint with multi-round visual review and in-place recoloring.
 
