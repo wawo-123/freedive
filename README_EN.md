@@ -30,6 +30,30 @@
 
 ---
 
+## Live Demos & Painting Showcase
+
+### 1. Real-Time Screen Understanding & On-Screen Annotation
+
+> Voice command: *"Circle '8秒后' on this page"* — Freedive locates the on-screen target and draws a click-through overlay circle directly above the live desktop window without modifying the underlying app (1.8 s end-to-end). [View original MP4](docs/demos/screen-annotation.mp4)
+
+<p align="center">
+  <img src="docs/demos/screen-annotation.gif" width="760" alt="Freedive real-time on-screen Q&A and overlay circle annotation demo">
+</p>
+
+### 2. Painting Studio · Rose Stroke-by-Stroke Process
+
+> Side-by-side playback of Freedive's dual-path painting engine: **Freehand Vector Curves (33 strokes)** on the left and **Reference Underlay Layered Decomposition (687 brush strokes)** on the right, executed stroke by stroke inside Windows Paint with multi-round visual review and in-place recoloring.
+
+<p align="center">
+  <img src="docs/demos/rose-drawing.gif" width="780" alt="Freedive rose stroke-by-stroke painting process demo">
+</p>
+
+| Rose | Vintage Road Bicycle | Tabby Cat |
+| :---: | :---: | :---: |
+| <img src="docs/drawings/rose.png" width="240" alt="Rose painted by Freedive"> | <img src="docs/drawings/bicycle.png" width="240" alt="Vintage bicycle painted by Freedive"> | <img src="docs/drawings/cat.png" width="240" alt="Tabby cat painted by Freedive"> |
+
+---
+
 ## Freedive vs. Upstream Freefall
 
 | Capability | Upstream Freefall | Freedive for Windows |

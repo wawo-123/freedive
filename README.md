@@ -32,6 +32,30 @@
 
 ---
 
+## 实景演示与绘图展示 / Live Demos & Painting Showcase
+
+### 1. 实时屏幕理解与悬浮画圈指引 / Real-Time Screen Q&A & On-Screen Annotation
+
+> 语音指令：「这个页面上有一个 8 秒后，帮我圈一下」—— Freedive 实时识别屏幕内容，在目标区域上方绘制悬浮高亮圆圈指引（支持鼠标穿透、不修改原窗口、自动消隐，实测 1.8 秒完成）。[下载/查看原画质 MP4](docs/demos/screen-annotation.mp4)
+
+<p align="center">
+  <img src="docs/demos/screen-annotation.gif" width="760" alt="Freedive 实时屏幕问答与悬浮画圈标注实景演示">
+</p>
+
+### 2. AI 绘图引擎 · 玫瑰花逐笔绘制过程 / Painting Studio · Rose Drawing Process
+
+> 展示 Freedive 绘图引擎的双路径运笔回放：左侧为**自由运笔矢量曲线模式（33 笔）**，右侧为**参考底图拆笔分层上色模式（687 笔逐层敷色）**，最终在 Windows 画图中逐笔执行并支持多轮视觉复核与局部改色。
+
+<p align="center">
+  <img src="docs/demos/rose-drawing.gif" width="780" alt="Freedive 玫瑰花逐笔绘制过程演示（自由运笔与底图拆笔分层上色）">
+</p>
+
+| 玫瑰花 · Rose | 复古公路自行车 · Vintage Bicycle | 橘色虎斑猫 · Tabby Cat |
+| :---: | :---: | :---: |
+| <img src="docs/drawings/rose.png" width="240" alt="Freedive 绘制的玫瑰花"> | <img src="docs/drawings/bicycle.png" width="240" alt="Freedive 绘制的复古公路自行车"> | <img src="docs/drawings/cat.png" width="240" alt="Freedive 绘制的橘色虎斑猫"> |
+
+---
+
 ## 核心升级对比 / Freedive vs. Upstream Freefall
 
 | 功能维度 / Capability | 上游 Freefall / Upstream | Freedive for Windows |
