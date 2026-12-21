@@ -74,6 +74,9 @@ def pending_utterance(text: str) -> bool:
             s = rest
     if s in _PENDING or s in _BARE:
         return True
+    # A bare standalone number ("一百", "100") with no verb/operator is an ASR cut-off fragment.
+    if re.fullmatch(r"[0-9零〇一二两三四五六七八九十百千万亿点.]+", s):
+        return True
     if re.search(r"(?:输入(?!框)|键入|打字|记下|写下|查找|搜索|翻译|听写).+", s):
         return False
     if s.endswith(("交给", "发给", "转给", "保存到", "然后", "并且", "接着")):

@@ -398,6 +398,16 @@ class FreefallWindowsClient:
                     self._voice_error("剪辑任务暂不可用，请确认已连接且没有其他任务。")
             asyncio.run_coroutine_threadsafe(named_request(), self._loop)
             return
+        if not annotation and self._server_utilities and self.settings.mode == "drive" and not instant.focused_edit(text):
+            fu = instant.calculator_followup(text)
+            if fu and (utilities.foreground("calculator") or (self._last_calc and time.monotonic() - self._last_calc.at < 180)):
+                gen = self._input_generation
+                async def _typed_calc():
+                    if not await self._run_calc_followup(fu, gen):
+                        await self._emit("input.text.append", text=text.strip(), pointer={"x": px, "y": py},
+                                         **({'task_context': context} if context else {}))
+                asyncio.run_coroutine_threadsafe(_typed_calc(), self._loop)
+                return
         asyncio.run_coroutine_threadsafe(
             self._emit("input.text.append", text=text.strip(), pointer={"x": px, "y": py},
                        **({'task_context': context} if context else {})),
@@ -1456,6 +1466,7 @@ class FreefallWindowsClient:
                     and (
                         phrase.startswith(("算了", "改成", "改为", "不要", "别做", "重新", "换一下", "先帮我", "先打开"))
                         or instant.match(text) is not None
+                        or instant.calculator_followup(text) is not None
                         or instant.windows_utility(text) is not None
                         or instant.focused_edit(text) is not None
                         or bool(instant.screen_annotation(text))

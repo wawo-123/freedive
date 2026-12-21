@@ -413,11 +413,14 @@ def calculator_followup(text: str) -> tuple[str, str] | None:
     if not text or len(text) > 120:
         return None
     phrase = _ZH_POLITE.sub("", text.strip()).strip().rstrip("。！!？? ").strip()
-    # Incremental: "再减去个90" / "再乘以六" / "再把这个值加到500" / "再接上一个加8"
+    phrase = re.sub(r"(?:等于多少|等于几|是多少|看看|一下|吧|呀|啊)$", "", phrase).strip()
+    # Incremental: "再减去个90" / "再乘以六" / "再把它乘以个100" / "把这个值加到500" / "再接上一个加8"
     m = re.fullmatch(
-        r"(?:再|接着|继续)?(?:接上(?:一?个)?|把?(?:这个|该|当前|上一个)?(?:值|结果|数|数字))?"
+        r"(?:再|接着|继续|然后(?:再)?|顺便(?:再)?)?"
+        r"(?:接上(?:一?个)?|(?:把|将|给|拿|用|让)?(?:它|这个|那个|该|当前|上一个|刚才(?:那个|的)?|上面(?:那个|的)?)(?:值|结果|数|数字|得数|答案)?)?"
+        r"(?:再|接着|继续)?"
         r"(减去|减掉|减|加上|加到|加|乘以|乘上|乘|除以|除)"
-        r"(?:一?个|上)?\s*([0-9零〇一二两三四五六七八九十百千万亿]+(?:[点.][0-9零〇一二两三四五六七八九]+)?)",
+        r"(?:一?个|一下|上)?\s*([0-9零〇一二两三四五六七八九十百千万亿]+(?:[点.][0-9零〇一二两三四五六七八九]+)?)",
         phrase,
     )
     if m:
@@ -426,6 +429,17 @@ def calculator_followup(text: str) -> tuple[str, str] | None:
         if re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", num):
             op = "-" if op_word.startswith("减") else "+" if op_word.startswith("加") else "*" if op_word.startswith("乘") else "/"
             return ("op", f"{op}{num}")
+    # English incremental: "multiply it by 100" / "divide by 2" / "plus 50" / "times 100"
+    m_en = re.fullmatch(
+        r"(?:now\s+|then\s+)?(?:(multiply|times|divide|add|plus|subtract|minus)\s+(?:(?:it|that|this)\s+)?(?:by\s+)?)"
+        r"([0-9]+(?:\.[0-9]+)?)",
+        phrase,
+        re.I,
+    )
+    if m_en:
+        w = m_en.group(1).lower()
+        op = "*" if w in ("multiply", "times") else "/" if w == "divide" else "+" if w in ("add", "plus") else "-"
+        return ("op", f"{op}{m_en.group(2)}")
     # Fresh calc continuation: "接着计算38×5" / "再算一下：三十五乘以六" / "再接上一个210加8"
     m2 = re.fullmatch(r"(?:接着|继续|再)(?:接上(?:一?个)?|计算一下|计算|算一下|算一算|算下|算)[，,、：:\s]*(.+)", phrase)
     if m2:

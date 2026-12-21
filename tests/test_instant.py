@@ -392,4 +392,55 @@ def test_zh_numerals_and_colon_in_calculator():
 
     assert instant.calculator_followup("再乘以六") == ("op", "*6")
     assert instant.calculator_followup("再减去九十") == ("op", "-90")
+    assert instant.calculator_followup("再把它乘以个100。") == ("op", "*100")
+    assert instant.calculator_followup("把它乘以100") == ("op", "*100")
+    assert instant.calculator_followup("再给它除以个2看看") == ("op", "/2")
+    assert instant.calculator_followup("拿刚才那个加上50") == ("op", "+50")
+    assert instant.calculator_followup("把当前结果减去20吧") == ("op", "-20")
+    assert instant.calculator_followup("multiply it by 100") == ("op", "*100")
+    assert instant.calculator_followup("divide by 2") == ("op", "/2")
     assert instant.calculator_followup("再算一下：三十五乘以六") == ("expr", "35*6")
+
+
+def test_bare_number_is_pending_and_runguard_stops_calc_repeat():
+    from freedive.audio.utterance_guard import pending_utterance
+    from freedive.brain.guard import RunGuard
+    from freedive.commands import parse_line
+
+    assert pending_utterance("一百")
+    assert pending_utterance("100")
+    assert not pending_utterance("再把它乘以个100。")
+
+    g = RunGuard(max_turn_mutating=24)
+    seq = [parse_line(x) for x in ("click 100 200", "click 150 200", "click 200 200")]
+    # Turn 1: first time ok
+    g.begin_turn()
+    for c in seq:
+        assert g.check_command(c) is None
+    assert g.record_turn_commands() is None
+    # Turn 2: different actions (simulating alternating noise turn)
+    g.begin_turn()
+    assert g.check_command(parse_line("click 300 300")) is None
+    assert g.check_command(parse_line("click 350 350")) is None
+    assert g.record_turn_commands() is None
+    # Turn 3: 2nd identical multi-step sequence -> warn
+    g.begin_turn()
+    for c in seq:
+        assert g.check_command(c) is None
+    w = g.record_turn_commands()
+    assert w is not None and w.severity == "warn" and w.reason == "repeated_sequence"
+    # Turn 4: 3rd identical multi-step sequence -> stop
+    g.begin_turn()
+    for c in seq:
+        assert g.check_command(c) is None
+    st = g.record_turn_commands()
+    assert st is not None and st.severity == "stop" and st.reason == "repeated_sequence"
+
+    # Single-turn command flood (>24 non-draw mutating cmds in one turn) -> stop
+    g2 = RunGuard(max_turn_mutating=24)
+    g2.begin_turn()
+    flood_sig = None
+    for i in range(25):
+        flood_sig = g2.check_command(parse_line(f"click {100 + i * 20} 200"))
+    assert flood_sig is not None and flood_sig.severity == "stop" and flood_sig.reason == "turn_command_flood"
+

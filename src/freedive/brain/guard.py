@@ -122,7 +122,7 @@ def simple_window_task(task: str) -> bool:
 
 
 class RunGuard:
-    """Detects repeated identical commands, repeated clicks on the same pixel, and no-change stalls."""
+    """Detects repeated identical commands, repeated clicks, multi-step turn cycles, command floods, and no-change stalls."""
 
     def __init__(
         self,
@@ -130,15 +130,24 @@ class RunGuard:
         warn_threshold: int = 3,
         stop_threshold: int = 5,
         click_radius_px: int = 10,
+        max_turn_mutating: int = 32,
     ) -> None:
         self.warn_threshold = max(2, warn_threshold)
         self.stop_threshold = max(self.warn_threshold + 1, stop_threshold)
         self.click_radius_px = max(1, click_radius_px)
+        self.max_turn_mutating = max(8, max_turn_mutating)
         self._last_cmd = ""
         self._repeat_count = 0
         self._last_click: tuple[float, float] | None = None
         self._click_count = 0
         self._no_change_turns = 0
+        self._in_turn = False
+        self._turn_cmds: list[str] = []
+        self._recent_turn_sigs: list[tuple[str, ...]] = []
+
+    def begin_turn(self) -> None:
+        self._in_turn = True
+        self._turn_cmds = []
 
     def check_command(self, cmd: Command) -> GuardSignal | None:
         if cmd.verb in ("wait", "say", "note", "inspect", "move"):
@@ -153,6 +162,14 @@ class RunGuard:
             return None
 
         raw = " ".join(cmd.raw.strip().lower().split())
+        if cmd.verb in MUTATING and self._in_turn:
+            self._turn_cmds.append(raw)
+            if len(self._turn_cmds) > self.max_turn_mutating:
+                return GuardSignal(
+                    severity="stop",
+                    reason="turn_command_flood",
+                    message=f"防失控保护：单轮连续输出超过 {self.max_turn_mutating} 条操作命令，已拦截防止重复执行",
+                )
         if raw == self._last_cmd:
             self._repeat_count += 1
         else:
@@ -197,6 +214,30 @@ class RunGuard:
                 severity="warn",
                 reason="repeated_click",
                 message=f"Guard warning: clicked near ({click_x}, {click_y}) {self._click_count} times. Use a #N element, keyboard shortcut, or inspect another area.",
+            )
+        return None
+
+    def record_turn_commands(self) -> GuardSignal | None:
+        """Detect repeated multi-command turn cycles (e.g., repeating '× 1 0 0 =' on Calculator)."""
+        sig = tuple(self._turn_cmds)
+        self._turn_cmds = []
+        if len(sig) < 2:
+            return None
+        self._recent_turn_sigs.append(sig)
+        if len(self._recent_turn_sigs) > 6:
+            self._recent_turn_sigs = self._recent_turn_sigs[-6:]
+        hits = sum(1 for prev in self._recent_turn_sigs if prev == sig)
+        if hits >= 3:
+            return GuardSignal(
+                severity="stop",
+                reason="repeated_sequence",
+                message=f"防重复执行保护：检测到第 {hits} 次重复执行相同多步操作序列，已自动停止防止重复操作",
+            )
+        if hits == 2:
+            return GuardSignal(
+                severity="warn",
+                reason="repeated_sequence",
+                message="Guard warning: you just repeated the exact same multi-step command sequence. Check the screen — if the result is already visible (e.g. Calculator already updated), call `done` immediately instead of repeating.",
             )
         return None
 

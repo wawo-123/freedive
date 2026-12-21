@@ -1062,6 +1062,7 @@ class Brain:
             self._turn_mutated = False
             self._inspected = self._showed = self._refused_turn = False
             self._turn_verbs = set()
+            self._guard.begin_turn()
             turn_task = asyncio.create_task(self._turn(turn))
             if early is not None:
                 try:
@@ -1184,9 +1185,12 @@ class Brain:
                         result.status, result.error = "unverified", "游戏操作后未收到新画面，已停止连续按键"
                         break
                 newest = self.ring.newest()
+                seq_sig = self._guard.record_turn_commands()
                 sig = self._guard.record_turn_diff(
                     True, self._turn_start_jpeg, newest.jpeg if newest else None
                 )
+                if seq_sig is not None and (sig is None or seq_sig.severity == "stop"):
+                    sig = seq_sig
                 if sig is not None:
                     if sig.severity == "stop":
                         self._log("guard_stop", reason=sig.reason, message=sig.message)
