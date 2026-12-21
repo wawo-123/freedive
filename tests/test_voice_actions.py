@@ -222,3 +222,157 @@ def test_unverifiable_edit_is_not_retried(monkeypatch):
     except focused_edit.DeliveryError as exc:
         assert '无法核对' in str(exc)
     assert backend.post.call_count == 1 and len(sleeps) == 10 and sum(sleeps) >= .9
+
+
+def _rect(left, top, w, h):
+    return SimpleNamespace(left=left, top=top, right=left + w, bottom=top + h, width=lambda: w, height=lambda: h)
+
+
+def _node(ct, *, name='', aid='', cls='', rect=None, children=None, ro=False, val='',
+          has_val=True, has_text=False, focusable=True, focused=False, hwnd=77, rid=(1, 2)):
+    vpat = SimpleNamespace(Value=val, IsReadOnly=ro) if has_val else None
+    tpat = SimpleNamespace(GetSelection=lambda: [], DocumentRange=SimpleNamespace(GetText=lambda n: val)) if has_text else None
+    state = {'focused': focused}
+    obj = SimpleNamespace(
+        ProcessId=99991,
+        IsPassword=False,
+        IsEnabled=True,
+        IsOffscreen=False,
+        IsKeyboardFocusable=focusable,
+        ControlTypeName=ct,
+        Name=name,
+        HelpText='',
+        AutomationId=aid,
+        ClassName=cls,
+        AriaProperties='',
+        BoundingRectangle=rect or _rect(0, 0, 1920, 1020),
+        GetTopLevelControl=lambda: SimpleNamespace(NativeWindowHandle=hwnd),
+        GetValuePattern=lambda: vpat,
+        GetTextPattern=lambda: tpat,
+        GetChildren=lambda: list(children or []),
+        GetRuntimeId=lambda: list(rid),
+    )
+    obj.HasKeyboardFocus = state['focused']
+    return obj, state
+
+
+def test_google_homepage_combobox_autofocus_skips_webview_and_address_bar(monkeypatch):
+    from freedive.winapp import focused_edit
+
+    google_box, google_state = _node(
+        'ComboBoxControl', name='搜索', aid='APjFqb', rect=_rect(640, 355, 584, 46),
+        ro=False, val='', has_val=True, has_text=True, focusable=True, focused=False, rid=(9, 88),
+    )
+    readonly_select, _ = _node(
+        'ComboBoxControl', name='语言', rect=_rect(700, 460, 180, 32),
+        ro=True, val='中文', has_val=True, has_text=False, focusable=True, focused=False, rid=(9, 89),
+    )
+    # Nest Google search box deep inside webpage (depth 14 from browser root).
+    cur = google_box
+    for i in range(11):
+        cur, _ = _node('GroupControl', name=f'div{i}', rect=_rect(60, 100, 1840, 900),
+                       children=[cur, readonly_select] if i == 0 else [cur], has_val=False)
+    root_web, _ = _node('DocumentControl', aid='RootWebArea', rect=_rect(61, 101, 1845, 905),
+                        children=[cur], ro=True, val='https://www.google.com/', has_val=True, has_text=True, focusable=False)
+    webview, _ = _node('DocumentControl', aid='view_1058', cls='WebView', rect=_rect(61, 101, 1845, 905),
+                       children=[root_web], has_val=False, has_text=False, focusable=False)
+    addr_bar, _ = _node('EditControl', name='地址和搜索栏', aid='view_1017', rect=_rect(229, 19, 914, 30),
+                        ro=False, val='https://www.google.com', has_val=True, has_text=True, focusable=True, rid=(9, 10))
+    toolbar, _ = _node('PaneControl', name='Toolbar', rect=_rect(0, 0, 1920, 80), children=[addr_bar], has_val=False)
+    browser_root, _ = _node('WindowControl', name='Google - Microsoft Edge', rect=_rect(0, 0, 1920, 1020),
+                            children=[toolbar, webview], has_val=False)
+
+    assert not focused_edit._is_editable_control(webview, 77)
+    assert not focused_edit._is_editable_control(root_web, 77)
+    assert not focused_edit._is_editable_control(readonly_select, 77)
+    assert focused_edit._is_editable_control(google_box, 77)
+
+    focused_holder = [root_web]
+    root_web.HasKeyboardFocus = True
+
+    def do_focus():
+        google_box.HasKeyboardFocus = True
+        focused_holder[0] = google_box
+
+    google_box.SetFocus = do_focus
+    auto = SimpleNamespace(
+        ControlFromHandle=lambda h: browser_root,
+        GetFocusedControl=lambda: focused_holder[0],
+        ControlsAreSame=lambda a, b: a is b,
+    )
+    monkeypatch.setattr(focused_edit, 'foreground', lambda: 77)
+    monkeypatch.setattr(focused_edit.time, 'sleep', lambda _s: None)
+
+    best = focused_edit._find_best_input(auto, 77)
+    assert best is google_box
+
+    field, text = focused_edit._read(auto, 'current', 77, allow_autofocus=True)
+    assert field.runtime_id == (9, 88)
+    assert text == ''
+
+
+def test_edge_unexposed_webview_raises_no_focused_input_and_does_not_pick_address_bar(monkeypatch):
+    from freedive.winapp import focused_edit
+
+    native_host, _ = _node('PaneControl', cls='NativeViewHost', rect=_rect(61, 101, 1845, 905), children=[], has_val=False)
+    webview, _ = _node('DocumentControl', aid='view_1058', cls='WebView', rect=_rect(61, 101, 1845, 905),
+                       children=[native_host], has_val=False, has_text=False, focusable=False)
+    addr_bar, _ = _node('EditControl', name='地址和搜索栏', aid='view_1017', cls='OmniboxViewViews',
+                        rect=_rect(229, 19, 914, 30), ro=False, val='https://www.google.com',
+                        has_val=True, has_text=True, focusable=True)
+    addr_bar.HelpText = '搜索或输入网址'
+    browser_root, _ = _node('WindowControl', name='Google - Microsoft Edge', rect=_rect(0, 0, 1920, 1020),
+                            children=[addr_bar, webview], has_val=False)
+    webview.HasKeyboardFocus = True
+    auto = SimpleNamespace(
+        ControlFromHandle=lambda h: browser_root,
+        GetFocusedControl=lambda: webview,
+        ControlsAreSame=lambda a, b: a is b,
+    )
+    monkeypatch.setattr(focused_edit, 'foreground', lambda: 77)
+    assert focused_edit._find_best_input(auto, 77) is None
+    with pytest.raises(focused_edit.NoFocusedInputError):
+        focused_edit._read(auto, 'current', 77, allow_autofocus=True)
+
+
+def test_send_edit_falls_back_visually_on_no_focused_input_only(monkeypatch):
+    from freedive.winapp import client as win, focused_edit
+
+    async def run(exc, phrase):
+        c = win.FreefallWindowsClient(win.AppSettings(mode='drive', allow_drive=True), Mock())
+        c._connected = True
+        c._emit = AsyncMock()
+        c._foreground = lambda: 77
+        monkeypatch.setattr(focused_edit, 'bind', Mock(side_effect=exc))
+        edit = instant.focused_edit(phrase)
+        try:
+            await c._send_edit(edit, phrase, 77, lambda: True, c._input_generation, None, 100.0, 200.0)
+            return c._emit, c._pending_edit, c.cb
+        finally:
+            c._loop.close()
+
+    # NoFocusedInputError on current non-conditional edit falls back to visual planner without edit_id.
+    emit, pending, _ = asyncio.run(run(focused_edit.NoFocusedInputError('未找到可输入文本框'), '输入明天天气如何'))
+    emit.assert_awaited_once()
+    assert 'edit_id' not in emit.await_args.kwargs
+    assert '明天天气如何' in emit.await_args.kwargs['text']
+    assert pending is None
+
+    # Selection / safety DeliveryError must NOT fall back.
+    emit2, pending2, _ = asyncio.run(run(focused_edit.DeliveryError('输入框中有选中文字，请先取消选中，避免覆盖。'), '输入测试'))
+    emit2.assert_not_awaited()
+    assert pending2 is None
+
+    # Conditional edit (check_edit=True) or named editor must NOT fall back.
+    emit3, _, _ = asyncio.run(run(focused_edit.NoFocusedInputError('未找到可输入文本框'), '如果在这个界面输入，测试'))
+    emit3.assert_not_awaited()
+    emit4, _, _ = asyncio.run(run(focused_edit.NoFocusedInputError('未找到可输入文本框'), '在 ChatGPT 界面输入：测试'))
+    emit4.assert_not_awaited()
+
+
+def test_live_weather_question_not_trapped_in_offline_general_qa():
+    assert instant.question_mode('我想知道明天天气如何') == ''
+    assert instant.question_mode('我想知道明天天气如何？') == ''
+    assert instant.question_mode('明天天气怎么样？') == ''
+    assert instant.question_mode('今天美元汇率是多少？') == ''
+    assert instant.question_mode('什么是全双工语音？') == 'general_qa'

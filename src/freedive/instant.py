@@ -679,6 +679,14 @@ def question_mode(text: str) -> str:
         re.I,
     ):
         return "screen_qa"
+    # Live / real-time lookups (weather, stocks, news, scores) belong to the browser/planner, not offline general_qa.
+    if re.search(
+        r"天气|气温|降雨|下雨|台风|空气质量|预报|股价|股票|汇率|比分|热搜|今日新闻|最新消息|快递|航班|车次|几点了|现在几点|"
+        r"\b(?:weather|forecast|temperature|stock\s+price|exchange\s+rate|live\s+score)\b",
+        s,
+        re.I,
+    ):
+        return ""
     return "general_qa"
 
 

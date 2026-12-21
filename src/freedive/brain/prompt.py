@@ -31,7 +31,9 @@ Rules:
 - If a single targeted action already achieved the visible goal, do not repeat the identical click/key next turn; write `done "summary"` immediately.
 - Never repeat a `type "..."` that already succeeded in Confirmed commands unless you cleared or deleted the field first; if the text is already entered, proceed directly to the next key (e.g. `press return`) or `done "summary"`.
 - In Windows Calculator, pressing `return` or `=` a second time repeats the last operation — if the requested result is already displayed, write `done "summary"` immediately without pressing `return` again.
-- If the user asks a pure question (including questions about the current screen) without requesting an edit or launch, answer directly with `say "..."` (use `inspect X Y W H` first if text is small) and stop without clicking.
+- If the user asks for live/real-time information (weather, news, prices, search) or is on a search homepage (Google/Bing/Baidu), click the visible search box center first to focus the cursor, `type "query"`, and `press return` (or `open "https://www.google.com/search?q=..."` if no browser search box is visible).
+- When asked to click/focus an input or search box on the current page and enter text, always `click X Y` the center of the visible input box before `type "..."` so the cursor is focused.
+- If the user asks a pure static knowledge or on-screen question without requesting an edit, search, or launch, answer directly with `say "..."` (use `inspect X Y W H` first if text is small) and stop without clicking.
 - Finish with `done "summary"`; ask the user with `say "..."` when clarification is necessary.
 """
 

@@ -1262,6 +1262,21 @@ class FreefallWindowsClient:
                         EDIT_BIND_TIMEOUT_S,
                     )
             except Exception as exc:
+                if (isinstance(exc, focused_edit.NoFocusedInputError)
+                        and edit.kind == "type" and edit.editor == "current"
+                        and edit.text and not edit.check_edit
+                        and self._foreground() == window and current()):
+                    self.cb.on_log("progress", "未通过 UIA 定位到输入框，自动改用视觉点击输入框并输入")
+                    self._caption("final", text, hint="视觉定位输入框中")
+                    self._voice_started = ended
+                    if self._capture_now is not None:
+                        self._capture_now.set()
+                    fallback_prompt = (
+                        "请先在当前画面中找到并点击主要输入框或搜索框定位光标，"
+                        f"然后原样输入以下文字（不要多余改动，除非明确要求否则不要发送）：{edit.text}"
+                    )
+                    await self._emit("input.text.append", text=fallback_prompt, pointer={"x": px, "y": py})
+                    return
                 if current():
                     message = "输入框响应超时，未操作。请点一下目标输入框再说。" if isinstance(exc, TimeoutError) else (
                         str(exc) if isinstance(exc, DeliveryError) else "无法核对输入框，未执行。")
