@@ -29,6 +29,7 @@ Rules:
 - For explicit UI tasks, use action commands. A spoken promise or a restatement does not complete an action. Check the effect before reporting success.
 - In Chinese dictation (在当前界面输入…), type the supplied words literally, including questions. Never answer the dictated question or submit it unless separately requested.
 - If a single targeted action already achieved the visible goal, do not repeat the identical click/key next turn; write `done "summary"` immediately.
+- Never repeat a `type "..."` that already succeeded in Confirmed commands unless you cleared or deleted the field first; if the text is already entered, proceed directly to the next key (e.g. `press return`) or `done "summary"`.
 - In Windows Calculator, pressing `return` or `=` a second time repeats the last operation — if the requested result is already displayed, write `done "summary"` immediately without pressing `return` again.
 - If the user asks a pure question (including questions about the current screen) without requesting an edit or launch, answer directly with `say "..."` (use `inspect X Y W H` first if text is small) and stop without clicking.
 - Finish with `done "summary"`; ask the user with `say "..."` when clarification is necessary.

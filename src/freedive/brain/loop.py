@@ -419,7 +419,36 @@ class Brain:
             self.print(f"  DENIED {cmd.raw}: {verdict.reason}")
             self._finish_timing(timing)
             return
+        # Prevent VLM double-typing identical text across turns (or twice in one turn)
+        # unless the field was cleared/undone/switched or the user explicitly asked to repeat.
+        if (
+            not self.cfg.dry_run
+            and cmd.verb in ("type", "el_type")
+            and not re.search(r"两遍|两次|重复输入|输入两|打两遍|twice", self.task or "", re.I)
+        ):
+            norm_typed = " ".join(str(cmd.args.get("text", "")).split())
+            if len(norm_typed) >= 2 and norm_typed == getattr(self, "_last_typed_text", None):
+                timing.dispatched_t = self.clock.now()
+                self.confirmed.append(f"{cmd.as_written} (skipped: duplicate type)")
+                self.feedback.append(
+                    "Skipped duplicate type of the exact same text that was already entered. "
+                    "Continue with the next key (e.g. press return) or write done."
+                )
+                self._finish_timing(timing)
+                return
         res = await self.executor.execute(cmd, frame)
+        if res.error is None and not self.cfg.dry_run:
+            if cmd.verb in ("type", "el_type"):
+                norm_typed = " ".join(str(cmd.args.get("text", "")).split())
+                if len(norm_typed) >= 2:
+                    self._last_typed_text = norm_typed
+            elif cmd.verb == "open":
+                self._last_typed_text = None
+            elif cmd.verb == "press":
+                keys = {str(k).lower() for k in (cmd.args.get("keys") or ())}
+                has_mod = bool(keys & {"control", "ctrl", "cmd", "alt"})
+                if keys & {"backspace", "delete", "escape"} or (has_mod and (keys & {"z", "x", "a", "l", "t", "n", "tab"})):
+                    self._last_typed_text = None
         timing.dispatched_t = res.posted_t if res.posted_t is not None else self.clock.now()
         if cmd.verb in MUTATING:
             self._last_dispatch_t = timing.dispatched_t
@@ -1000,6 +1029,7 @@ class Brain:
         self.task = task
         self._guard = RunGuard()
         self._paint_guard.reset()
+        self._last_typed_text: str | None = None
         start = self.clock.now()
         if self.tasks.active() is None:
             self.tasks.add(task, activate=True)

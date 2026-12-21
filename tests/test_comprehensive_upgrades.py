@@ -242,3 +242,58 @@ def test_tts_voice_enumeration_and_configure():
         assert sp.model == "tts-1-hd" and sp.base_url == "https://example.com/v1"
     finally:
         sp.close()
+
+
+def test_loop_skips_duplicate_type_unless_cleared():
+    import asyncio
+    from unittest.mock import AsyncMock, MagicMock
+    from freedive.brain.loop import ActionTiming, Brain, BrainConfig
+    from freedive.commands import parse_line
+    from freedive.providers.base import Frame
+    from freedive.safety.gate import Verdict
+    from freedive.safety.killswitch import KillSwitch
+    from freedive.telemetry import SessionClock
+    from freedive.act.executor import ExecResult
+
+    executed = []
+
+    async def fake_exec(cmd, frame):
+        executed.append((cmd.verb, cmd.args.get("text") or cmd.args.get("keys")))
+        return ExecResult(command=cmd, events=[], error=None, posted_t=0.0)
+
+    executor = MagicMock()
+    executor.execute = AsyncMock(side_effect=fake_exec)
+    executor.killswitch = KillSwitch()
+    gate = MagicMock()
+    gate.assess = AsyncMock(return_value=Verdict("allow", "ok"))
+    gate.finalize = AsyncMock(return_value=Verdict("allow", "ok"))
+
+    prov = MagicMock()
+    prov.name = "deepseek:deepseek-flash"
+    loop = Brain(
+        provider=prov,
+        decider=None,
+        ring=MagicMock(),
+        executor=executor,
+        gate=gate,
+        clock=SessionClock(),
+        config=BrainConfig(dry_run=False),
+    )
+    loop.task = "在当前谷歌页面输入 Skydiving 的最新进展。"
+    loop._last_typed_text = None
+    frame = Frame(b"\xff\xd8\xff", 960, 540, 0.0)
+
+    async def run():
+        await loop._dispatch(parse_line('type "Skydiving 的最新进展"'), ActionTiming(1, 0, 'type'), frame)
+        # Duplicate identical type on next turn -> skipped, NOT executed twice!
+        await loop._dispatch(parse_line('type "Skydiving 的最新进展"'), ActionTiming(2, 0, 'type'), frame)
+        # Following press return still executes cleanly
+        await loop._dispatch(parse_line('press return'), ActionTiming(2, 1, 'press'), frame)
+        # After backspace (clearing), typing the same string IS allowed again
+        await loop._dispatch(parse_line('press backspace'), ActionTiming(3, 0, 'press'), frame)
+        await loop._dispatch(parse_line('type "Skydiving 的最新进展"'), ActionTiming(3, 1, 'type'), frame)
+
+    asyncio.run(run())
+    assert [v for v, _ in executed] == ["type", "press", "press", "type"]
+    assert any("skipped: duplicate type" in c for c in loop.confirmed)
+
