@@ -4,6 +4,7 @@ from __future__ import annotations
 import collections
 import ctypes
 import math
+import os
 import sys
 import time
 from dataclasses import dataclass
@@ -53,8 +54,10 @@ class _RippleItem:
 
 
 def exclude_from_capture(widget: QWidget) -> None:
-    """Exclude Freefall UI/overlay windows from screen capture (Windows 10 2004+ WDA_EXCLUDEFROMCAPTURE=0x11)."""
+    """Exclude Freedive UI/overlay windows from screen capture (Windows 10 2004+ WDA_EXCLUDEFROMCAPTURE=0x11)."""
     if sys.platform != "win32":
+        return
+    if os.environ.get("FREEDIVE_ALLOW_CAPTURE", "").strip().lower() in ("1", "true", "yes"):
         return
     try:
         hwnd = int(widget.winId())

@@ -48,7 +48,15 @@
   <img src="docs/demos/voice-notepad.gif" width="760" alt="Freedive 0.7s voice Notepad automation and continuous dictation demo">
 </p>
 
-### 3. Painting Studio · Rose Stroke-by-Stroke Process
+### 3. Painting Studio · Live Windows Paint Execution ("Great Wall at Sunset")
+
+> Prompt: *"Open Paint and draw a beautiful Great Wall at sunset"* — planner routing → `gpt-6.3-astra` composition & palette design → multi-round visual review → live automated execution of **189 strokes** inside Windows 11 Paint (5× canvas timelapse). [View full 5-minute thinking & live painting MP4](docs/demos/great-wall-sunset-full.mp4)
+
+<p align="center">
+  <img src="docs/demos/great-wall-sunset.gif" width="760" alt="Freedive live Windows 11 Paint execution of the Great Wall at sunset (189 strokes timelapse)">
+</p>
+
+### 4. Painting Studio · Rose Dual-Path Playback
 
 > Side-by-side playback of Freedive's dual-path painting engine: **Freehand Vector Curves (33 strokes)** on the left and **Reference Underlay Layered Decomposition (687 brush strokes)** on the right, executed stroke by stroke inside Windows Paint with multi-round visual review and in-place recoloring. [View original MP4](docs/demos/rose-drawing.mp4)
 
@@ -56,9 +64,9 @@
   <img src="docs/demos/rose-drawing.gif" width="780" alt="Freedive rose stroke-by-stroke painting process demo">
 </p>
 
-| Rose | Vintage Road Bicycle | Tabby Cat |
-| :---: | :---: | :---: |
-| <img src="docs/drawings/rose.png" width="240" alt="Rose painted by Freedive"> | <img src="docs/drawings/bicycle.png" width="240" alt="Vintage bicycle painted by Freedive"> | <img src="docs/drawings/cat.png" width="240" alt="Tabby cat painted by Freedive"> |
+| Great Wall at Sunset | Rose | Vintage Road Bicycle | Tabby Cat |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/drawings/great-wall-sunset.png" width="195" alt="Great Wall at sunset painted live in Windows Paint by Freedive"> | <img src="docs/drawings/rose.png" width="195" alt="Rose painted by Freedive"> | <img src="docs/drawings/bicycle.png" width="195" alt="Vintage bicycle painted by Freedive"> | <img src="docs/drawings/cat.png" width="195" alt="Tabby cat painted by Freedive"> |
 
 ---
 

@@ -50,7 +50,15 @@
   <img src="docs/demos/voice-notepad.gif" width="760" alt="Freedive 0.7 秒语音操控记事本与连续听写实景演示">
 </p>
 
-### 3. AI 绘图引擎 · 玫瑰花逐笔绘制过程 / Painting Studio · Rose Drawing Process
+### 3. AI 绘图引擎 · Windows 画图实操「落日余晖下的长城」（实录延时） / Live Windows Paint · Great Wall at Sunset
+
+> 语音/文本指令：「打开画图，画一个美丽的落日余晖下的长城」—— 主模型路由 → `gpt-6.3-astra` 构思构图与配色 → 多轮视觉复核精修 → 自动驱动 Windows 11 画图实绘 **189 笔**（落日、层叠紫山、蜿蜒长城、烽火台与松林，画布实录 5× 延时）。[下载/查看 5 分钟完整思考与实绘原画 MP4](docs/demos/great-wall-sunset-full.mp4)
+
+<p align="center">
+  <img src="docs/demos/great-wall-sunset.gif" width="760" alt="Freedive 自动操作 Windows 11 画图实绘落日余晖下的长城（189 笔实录延时）">
+</p>
+
+### 4. AI 绘图引擎 · 玫瑰花双路径逐笔回放 / Painting Studio · Rose Dual-Path Playback
 
 > 展示 Freedive 绘图引擎的双路径运笔回放：左侧为**自由运笔矢量曲线模式（33 笔）**，右侧为**参考底图拆笔分层上色模式（687 笔逐层敷色）**，最终在 Windows 画图中逐笔执行并支持多轮视觉复核与局部改色。[下载/查看原画质 MP4](docs/demos/rose-drawing.mp4)
 
@@ -58,9 +66,9 @@
   <img src="docs/demos/rose-drawing.gif" width="780" alt="Freedive 玫瑰花逐笔绘制过程演示（自由运笔与底图拆笔分层上色）">
 </p>
 
-| 玫瑰花 · Rose | 复古公路自行车 · Vintage Bicycle | 橘色虎斑猫 · Tabby Cat |
-| :---: | :---: | :---: |
-| <img src="docs/drawings/rose.png" width="240" alt="Freedive 绘制的玫瑰花"> | <img src="docs/drawings/bicycle.png" width="240" alt="Freedive 绘制的复古公路自行车"> | <img src="docs/drawings/cat.png" width="240" alt="Freedive 绘制的橘色虎斑猫"> |
+| 落日长城 · Great Wall | 玫瑰花 · Rose | 复古公路自行车 · Bicycle | 橘色虎斑猫 · Cat |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/drawings/great-wall-sunset.png" width="195" alt="Freedive 在 Windows 画图中实绘的落日余晖下的长城"> | <img src="docs/drawings/rose.png" width="195" alt="Freedive 绘制的玫瑰花"> | <img src="docs/drawings/bicycle.png" width="195" alt="Freedive 绘制的复古公路自行车"> | <img src="docs/drawings/cat.png" width="195" alt="Freedive 绘制的橘色虎斑猫"> |
 
 ---
 

@@ -1263,3 +1263,33 @@ def test_eyes_require_one_closed_pair():
     painter.set_color.assert_called_once_with(rgb)
     assert [call.args for call in painter._click.call_args_list] == seeds
     assert paint_win._eye_seeds(im) == seeds
+
+
+def test_artist_config_inherits_gateway_for_paint_provider(monkeypatch):
+    from freedive.painter.studio import ArtistConfig
+    monkeypatch.setattr('freedive.painter.studio.load_secrets', lambda: {'OPENAI_API_KEY': 'sk-local', 'DEEPSEEK_API_KEY': 'sk-ds'})
+    relay = AppSettings(provider='deepseek:deepseek-flash', paint_provider='openai:auto/gpt-6.3-astra', base_url='http://127.0.0.1:3425/v1')
+    cfg = ArtistConfig(relay)
+    assert cfg.base_url('openai') == 'http://127.0.0.1:3425/v1'
+    assert cfg.base_url('deepseek') == 'http://127.0.0.1:3425/v1'
+    assert cfg.api_key('openai') == 'sk-local'
+
+    official_ds = AppSettings(provider='deepseek:deepseek-chat', paint_provider='openai:gpt-4o', base_url='https://api.deepseek.com/v1')
+    cfg2 = ArtistConfig(official_ds)
+    assert cfg2.base_url('deepseek') == 'https://api.deepseek.com/v1'
+    assert 'deepseek.com' not in (cfg2.base_url('openai') or '')
+
+
+def test_exclude_from_capture_honors_allow_capture_env(monkeypatch):
+    from freedive.winapp import overlay
+    calls = []
+    fake_user32 = SimpleNamespace(SetWindowDisplayAffinity=lambda hwnd, flag: calls.append((hwnd, flag)))
+    monkeypatch.setattr(overlay.ctypes, 'windll', SimpleNamespace(user32=fake_user32), raising=False)
+    widget = SimpleNamespace(winId=lambda: 12345)
+    monkeypatch.setenv('FREEDIVE_ALLOW_CAPTURE', '1')
+    overlay.exclude_from_capture(widget)
+    assert calls == []
+    monkeypatch.delenv('FREEDIVE_ALLOW_CAPTURE', raising=False)
+    overlay.exclude_from_capture(widget)
+    assert calls == [(12345, 0x00000011)]
+
