@@ -2,10 +2,10 @@
 `open "App"` is checked against the frontmost app."""
 import asyncio
 
-from freefall.brain import prompt
-from freefall.brain.loop import global_shortcut, same_app
-from freefall.commands import parse_line
-from freefall.decide.fake import FakeDecider
+from freedive.brain import prompt
+from freedive.brain.loop import global_shortcut, same_app
+from freedive.commands import parse_line
+from freedive.decide.fake import FakeDecider
 
 from test_brain import make
 
@@ -95,8 +95,8 @@ def test_done_check_is_skipped_when_the_front_app_is_unknown_or_dry_run():
 
 
 def test_session_brain_knows_background_mode_and_the_reported_front_app():
-    from freefall.config import Config
-    from freefall.server.session import Session
+    from freedive.config import Config
+    from freedive.server.session import Session
 
     s = Session(Config(provider="fake:demo", decider="fake"))
     try:

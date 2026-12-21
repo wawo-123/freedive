@@ -4,7 +4,7 @@
 
 如果计划部署到公司的业务电脑、为客户交付自动化方案、集成到商业产品或提供付费服务，请在使用前取得 **@wawo-123 的书面授权**。这也适用于个人承接的付费项目。
 
-**[发起商用授权申请](https://github.com/wawo-123/freefall-win/issues/new?template=commercial.yml)**
+**[发起商用授权申请](https://github.com/wawo-123/freedive/issues/new?template=commercial.yml)**
 
 1. 简述使用场景、预计部署规模，以及是否修改、打包或向客户分发。
 2. 说明希望使用的版本和授权期限。可以先用 GitHub 账号联系，无需公开真实姓名、邮箱或电话。
@@ -16,4 +16,4 @@ GitHub Issue 对所有人可见。请勿粘贴合同、客户信息、日志、�
 
 ## Commercial licensing
 
-[Request a license](https://github.com/wawo-123/freefall-win/issues/new?template=commercial.yml) before business deployment, client work, product integration or commercial redistribution. Describe your intended use, deployment size and distribution plans. Issues are public. Keep sensitive details private. An inquiry does not grant permission.
+[Request a license](https://github.com/wawo-123/freedive/issues/new?template=commercial.yml) before business deployment, client work, product integration or commercial redistribution. Describe your intended use, deployment size and distribution plans. Issues are public. Keep sensitive details private. An inquiry does not grant permission.

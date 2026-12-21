@@ -9,9 +9,9 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-from freefall import video
-from freefall.winapp.macros import Macros, MacroError
-from freefall.winapp import video_editor
+from freedive import video
+from freedive.winapp.macros import Macros, MacroError
+from freedive.winapp import video_editor
 from test_video import EDITOR, Planner, session, send, play
 
 NAME = "片头定位"
@@ -67,7 +67,7 @@ def test_store_with_concurrent_writers(tmp_path):
         with pytest.raises(MacroError):
             store.resolve(editor, "定位2")
     if sys.platform == "win32":
-        from freefall.win_acl import trusted
+        from freedive.win_acl import trusted
         assert trusted(store.path, private=True)
 
 
@@ -145,7 +145,7 @@ def test_replay_stops_on_nack_without_running_remaining_steps(monkeypatch):
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows client")
 @pytest.mark.parametrize("failure", ["", "scope", "focus", "error", "cut", "late"])
 def test_local_voice_round_trip(monkeypatch, tmp_path, failure):
-    from freefall.winapp import client as win
+    from freedive.winapp import client as win
     c = win.FreefallWindowsClient(win.AppSettings(mode="drive", allow_drive=True, stt="whisper:small"),
                                   Mock(), routine_dir=tmp_path)
     target = video_editor.Binding(11, 44, EDITOR)
@@ -228,9 +228,9 @@ def test_local_voice_round_trip(monkeypatch, tmp_path, failure):
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows client")
 def test_console_across_real_local_websocket_and_reconnect(monkeypatch, tmp_path):
     from websockets.asyncio.server import serve
-    from freefall.config import Config
-    from freefall.server import Hub
-    from freefall.winapp import client as win
+    from freedive.config import Config
+    from freedive.server import Hub
+    from freedive.winapp import client as win
     from test_video import screenshot
 
     monkeypatch.setenv("NO_PROXY", "localhost,127.0.0.1")
@@ -282,7 +282,7 @@ def test_console_across_real_local_websocket_and_reconnect(monkeypatch, tmp_path
 
 
 def test_stream_retry_notice_preserves_one_task(monkeypatch):
-    from freefall.providers.base import ProviderError
+    from freedive.providers.base import ProviderError
 
     async def busy():
         raise ProviderError("busy", status=503, retry_after=0)

@@ -10,10 +10,10 @@ from unittest.mock import AsyncMock, Mock
 from PIL import Image
 import pytest
 
-from freefall import video
-from freefall.config import Config
-from freefall.server.session import Session, HEADER
-from freefall.winapp import video_editor
+from freedive import video
+from freedive.config import Config
+from freedive.server.session import Session, HEADER
+from freedive.winapp import video_editor
 
 EDITOR = video.Editor("b" * 32, "jianying", {k: v[0] for k, v in video.KEYS.items()})
 
@@ -86,7 +86,7 @@ def screenshot(s):
 
 
 async def session(monkeypatch, model):
-    monkeypatch.setattr("freefall.server.session.get_provider", lambda *_: model)
+    monkeypatch.setattr("freedive.server.session.get_provider", lambda *_: model)
     queue = asyncio.Queue()
     s = Session(Config(provider="unit", decider="local", max_turns=6, app_response_timeout_s=0.02),
                 ws=SimpleNamespace(send=queue.put))
@@ -272,7 +272,7 @@ def test_no_receipts_or_no_fresh_frame(monkeypatch, turn):
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows client")
 def test_client_bound_voice_and_window_change(monkeypatch):
-    from freefall.winapp import client as win
+    from freedive.winapp import client as win
     c = win.FreefallWindowsClient(win.AppSettings(mode="drive", allow_drive=True, stt="whisper:small"), Mock())
     c._server_video = c._server_edit = c._connected = True
     c._emit = AsyncMock()
@@ -325,10 +325,10 @@ def test_pending_confirmation_is_superseded():
                 s.confirming = None
             return True
         s.request = request
-        gate = __import__("freefall.server.dispatch", fromlist=["WireGate"]).WireGate(
+        gate = __import__("freedive.server.dispatch", fromlist=["WireGate"]).WireGate(
             s, s.cfg)
-        from freefall.safety.gate import Verdict
-        from freefall.commands import parse_line
+        from freedive.safety.gate import Verdict
+        from freedive.commands import parse_line
         cmd = parse_line('press return')
         gate.edit_confirmation = "回车可能提交当前内容，确认按回车？"
         async def answer(c, v):
@@ -355,7 +355,7 @@ def test_pending_confirmation_is_superseded():
     (0, 0, "done", "模型复核 · 旧结果", "answered", "仅回复，未操作桌面"),
 ])
 def test_editor_terminal_feedback(actions, failures, state, note, tag, expected):
-    from freefall.winapp import client as win
+    from freedive.winapp import client as win
     c = win.FreefallWindowsClient(win.AppSettings(mode="drive", allow_drive=True), Mock())
     c._video_binding = video_editor.Binding(11, 44, EDITOR)
     c._task_id, c._actions, c._failures = 2, actions, failures
@@ -372,7 +372,7 @@ def test_editor_terminal_feedback(actions, failures, state, note, tag, expected)
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows client")
 def test_follow_up_after_listening_and_no_stale_click(monkeypatch):
-    from freefall.winapp import client as win
+    from freedive.winapp import client as win
     c = win.FreefallWindowsClient(win.AppSettings(mode="drive", allow_drive=True), Mock())
     c._server_video = c._connected = True
     c._emit = AsyncMock()
@@ -422,7 +422,7 @@ def test_amend_during_final_review(monkeypatch):
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows client")
 def test_named_editor_can_restore_and_route(monkeypatch):
-    from freefall.winapp import client as win
+    from freedive.winapp import client as win
     c = win.FreefallWindowsClient(win.AppSettings(mode="drive", allow_drive=True), Mock())
     c._server_video = c._connected = True
     c._emit = AsyncMock()
@@ -451,7 +451,7 @@ def test_changed_before_dispatch_and_read_only_zoom(monkeypatch):
         model = Planner('click 10 20', 'click 70 40', 'inspect 10 5 50 30', 'done "已核对"')
         s, q = await session(monkeypatch, model)
         stale = Mock(side_effect=[True, False, False])
-        monkeypatch.setattr("freefall.server.dispatch.stale", stale)
+        monkeypatch.setattr("freedive.server.dispatch.stale", stale)
         try:
             await send(s, "检查片段缩放并调整")
             items, _ = await play(s, q)

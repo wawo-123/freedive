@@ -13,10 +13,10 @@ from unittest.mock import Mock, patch
 
 from PIL import Image
 
-from freefall.config import Config
-from freefall.server.session import HEADER, Session
-from freefall.winapp import client as win
-from freefall.winapp.voice_input import FRAME_BYTES, RATE, BLOCK
+from freedive.config import Config
+from freedive.server.session import HEADER, Session
+from freedive.winapp import client as win
+from freedive.winapp.voice_input import FRAME_BYTES, RATE, BLOCK
 from voice_e2e_test import read_pcm, synthesize_wav, CASES, VOICE_DIR
 
 
@@ -134,7 +134,7 @@ if __name__ == '__main__':
     client = win.FreefallWindowsClient(win.AppSettings(mode='dry-run'), Mock())
     try:
         with patch.object(win, 'get_cursor_pos', return_value=(0, 0)), \
-                patch('freefall.server.session.get_provider', side_effect=AssertionError('unexpected planner')):
+                patch('freedive.server.session.get_provider', side_effect=AssertionError('unexpected planner')):
             if "--dictation" in sys.argv:
                 with tempfile.TemporaryDirectory() as folder, patch.object(win.focused_edit, "foreground", return_value=0):
                     client._loop.run_until_complete(compare_dictation(client, Path(folder)))

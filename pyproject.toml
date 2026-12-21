@@ -3,9 +3,9 @@ requires = ["setuptools>=68.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "freefall"
+name = "freedive-win"
 version = "0.1.0"
-description = "Freefall for Windows — Chinese voice control, on-screen feedback, and verified desktop actions"
+description = "Freedive for Windows (freedive-win) — voice control, on-screen feedback, and verified desktop actions"
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.11"
@@ -55,12 +55,16 @@ voice = ["sounddevice>=0.5.0"]
 dev = ["pytest>=8.0.0"]
 
 [project.urls]
-Repository = "https://github.com/wawo-123/freefall-win"
-Issues = "https://github.com/wawo-123/freefall-win/issues"
+Homepage = "https://github.com/wawo-123/freedive"
+Repository = "https://github.com/wawo-123/freedive"
+Issues = "https://github.com/wawo-123/freedive/issues"
 
 [project.scripts]
-freefall = "freefall.cli:main"
-freefall-app = "freefall.winapp.main:main"
+freedive = "freedive.cli:main"
+freedive-app = "freedive.winapp.main:main"
+
+[tool.setuptools.package-data]
+"freedive.winapp" = ["assets/*.ico", "assets/*.svg"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

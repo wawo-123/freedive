@@ -8,21 +8,21 @@ import asyncio
 
 import pytest
 
-from freefall.brain import BrainConfig
-from freefall.brain.loop import Brain
-from freefall.brain.prompt import build_context, system_prompt
-from freefall.commands import (
+from freedive.brain import BrainConfig
+from freedive.brain.loop import Brain
+from freedive.brain.prompt import build_context, system_prompt
+from freedive.commands import (
     GUIDE_VERBS, MUTATING, NORM1000, Command, LineParser, Rejected, parse_all, parse_line,
 )
-from freefall.clock import SessionClock
-from freefall.act.executor import ExecResult
-from freefall.act.events import HeldState
-from freefall.capture.ring import FrameRing
-from freefall.providers.fake import FakeProvider
-from freefall.safety.gate import SafetyGate
-from freefall.safety.killswitch import KillSwitch
-from freefall.server.dispatch import WireSink
-from freefall.types import Frame
+from freedive.clock import SessionClock
+from freedive.act.executor import ExecResult
+from freedive.act.events import HeldState
+from freedive.capture.ring import FrameRing
+from freedive.providers.fake import FakeProvider
+from freedive.safety.gate import SafetyGate
+from freedive.safety.killswitch import KillSwitch
+from freedive.server.dispatch import WireSink
+from freedive.types import Frame
 
 from test_elements import FIELD, RESULT, SEARCH, SEND, W, H, client, payload, table
 from test_server import frame, send, until
@@ -227,7 +227,7 @@ def test_where_do_i_search_points_at_the_search_field(monkeypatch):
         'say "Type your search in the box at the top."\npoint 30 20 "Search here"\nclick 30 20\n',
         'say "Then press the Search button."\npoint #2\n',
     ])
-    monkeypatch.setattr("freefall.server.session.get_provider", lambda *_: planner)
+    monkeypatch.setattr("freedive.server.session.get_provider", lambda *_: planner)
 
     async def run():
         async with client(mode="guide", decider="fake") as (ws, s):
@@ -319,8 +319,8 @@ def test_guide_needs_the_client_to_offer_it():
 
 
 def test_scripted_planner_may_guide():
-    from freefall.server.session import Session
-    from freefall.config import Config
+    from freedive.server.session import Session
+    from freedive.config import Config
 
     s = Session(Config(provider="fake", decider="local"), ws=None)
     assert s.scripted_ok("guide") and s.scripted_ok("dry-run") and not s.scripted_ok("drive")
@@ -329,3 +329,38 @@ def test_scripted_planner_may_guide():
 @pytest.mark.parametrize("lines", [parse_all('say "x"\npoint 1 1\ncircle 1 1 1\nclear\n', width=W, height=H)])
 def test_showing_lines_are_not_mutating(lines):
     assert all(c.verb not in MUTATING for c in lines)
+
+
+@pytest.mark.parametrize('text, shape', [
+    ('在屏幕上画个箭头指向保存按钮', 'arrow'), ('用箭头指向某个按钮提示我', 'arrow'),
+    ('保存按钮在哪？', 'arrow'), ('圈出搜索框', 'circle'), ('高亮设置菜单', 'highlight'),
+    ('清除屏幕标注。', 'clear'), ('打开画图画一个箭头', ''), ('点击保存按钮', ''),
+    ('输入保存按钮在哪里', ''), ('在画布上画一个圆', ''),
+])
+def test_screen_annotation_intent(text, shape):
+    from freedive import instant
+    assert instant.screen_annotation(text) == shape
+    if shape:
+        assert instant.match(text) is None
+
+
+def test_drive_annotation_only_sends_ink_and_keeps_mode(monkeypatch):
+    planner = FakeProvider(script='click 30 20\narrow 10 80 40 18\npress enter\n')
+    monkeypatch.setattr('freedive.server.session.get_provider', lambda *_: planner)
+
+    async def run():
+        async with client(mode='dry-run', decider='fake', modes=['drive', 'guide']) as (ws, s):
+            s.cfg.provider = 'deepseek:deepseek-flash'
+            s.capabilities.add('ink')
+            s.consent = True
+            s.mode = 'drive'
+            await send(ws, 'input.text.append', text='用箭头指向保存按钮')
+            cmd = (await until(ws, 'computer.commands'))['cmds'][0]
+            assert cmd['line'] == 'arrow 10 80 40 18' and cmd['mode'] == 'guide'
+            await send(ws, 'computer.command.results', results=[dict(cmd_id=cmd['cmd_id'], at=1, ok=True)])
+            await until(ws, 'task.updated', state='done')
+            assert s.mode == 'drive' and not s.acted
+            await send(ws, 'input.text.append', text='清除屏幕标注')
+            assert (await until(ws, 'ink.draw'))['shape'] == 'clear'
+            assert len(planner.calls) == 1
+    asyncio.run(run())

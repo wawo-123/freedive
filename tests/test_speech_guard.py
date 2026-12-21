@@ -6,11 +6,11 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-from freefall import instant
-from freefall.audio.stt import FasterWhisperTranscription, _filter_whisper_text
-from freefall.audio.speech_guard import speech_issue
-from freefall.config import Config
-from freefall.server.session import Session
+from freedive import instant
+from freedive.audio.stt import FasterWhisperTranscription, _filter_whisper_text
+from freedive.audio.speech_guard import speech_issue
+from freedive.config import Config
+from freedive.server.session import Session
 
 ERRORS = [
     ("计算38×4加5,用自由运笔计算。", "运笔"),
@@ -68,7 +68,7 @@ def test_brain_audio_does_not_dispatch_ambiguous_commands(text, reason):
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows client")
 @pytest.mark.parametrize("text,reason", ERRORS)
 def test_client_partial_and_final_do_not_issue_any_desktop_command(text, reason):
-    from freefall.winapp import client as win
+    from freedive.winapp import client as win
     client = win.FreefallWindowsClient(win.AppSettings(mode="drive", allow_drive=True), Mock())
     client._connected = client._recording_voice = True
     client._whisper = SimpleNamespace(transcribe=AsyncMock(return_value=text), preview=AsyncMock(return_value=text),
@@ -94,7 +94,7 @@ def test_client_partial_and_final_do_not_issue_any_desktop_command(text, reason)
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows client")
 def test_guide_error_explains_the_mode_without_changing_it():
-    from freefall.winapp import client as win
+    from freedive.winapp import client as win
     client = win.FreefallWindowsClient(win.AppSettings(mode="guide"), Mock())
     try:
         asyncio.run(client._handle_event({"type": "error","data": {

@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from freefall.bench_live import Bench
-from freefall.config import Config
+from freedive.bench_live import Bench
+from freedive.config import Config
 
 
 class _Hub:

@@ -68,7 +68,7 @@ def target(title):
     def check_label():
         from PIL import Image
         from PySide6.QtTest import QTest
-        from freefall.capture import ocr_win
+        from freedive.capture import ocr_win
         from io import BytesIO
         from PySide6.QtCore import QByteArray, QBuffer, QIODevice
         raw = QByteArray()
@@ -90,11 +90,11 @@ def target(title):
 
 
 async def probe(child, title, client, pcm, dictation):
-    from freefall.winapp import client as win
-    from freefall.capture import ocr_win
+    from freedive.winapp import client as win
+    from freedive.capture import ocr_win
 
-    from freefall.config import Config
-    from freefall.server.session import Session
+    from freedive.config import Config
+    from freedive.server.session import Session
     events = asyncio.Queue()
     session = Session(Config(provider="fake:demo", decider="local"), ws=SimpleNamespace(send=events.put))
     await session.create(dict(modes=["drive"], mode="drive", drive_consent=True,
@@ -110,7 +110,7 @@ async def probe(child, title, client, pcm, dictation):
             # The overlay must own the exact pixel on every posted event.
             import mss
             from PIL import Image
-            from freefall.types import Frame
+            from freedive.types import Frame
             disp = next(d for d in win.list_displays() if d.is_main)
             left, top, right, bottom = win32gui.GetWindowRect(hwnd)
             point = ((left+right)//2, top+(bottom-top)//4)
@@ -209,7 +209,7 @@ async def probe(child, title, client, pcm, dictation):
                     super().post(event)
             client._backend = EditorBackend()
             # Feed real-time PCM through the unmodified hands-free VAD callback.
-            from freefall.winapp.voice_input import BLOCK, RATE, FRAME_BYTES
+            from freedive.winapp.voice_input import BLOCK, RATE, FRAME_BYTES
             with patch.object(win, "open_stream", return_value=Mock()) as stream:
                 assert client.set_hands_free(True)
                 callback = stream.call_args.args[-1]
@@ -263,8 +263,8 @@ async def probe(child, title, client, pcm, dictation):
 def main(folder):
     os.environ["HF_HUB_OFFLINE"] = "1"
     from voice_e2e_test import read_pcm, synthesize_wav
-    from freefall.winapp.journal import TaskSnapshots
-    from freefall.winapp import client as win
+    from freedive.winapp.journal import TaskSnapshots
+    from freedive.winapp import client as win
     win.ensure_dpi_aware()
     title = "Freefall-Probe-" + uuid.uuid4().hex
     c = win.FreefallWindowsClient(win.AppSettings(mode="drive", allow_drive=True), Mock())

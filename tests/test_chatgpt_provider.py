@@ -17,13 +17,13 @@ from types import SimpleNamespace
 import pytest
 from PIL import Image
 
-from freefall.cli import _key_vendor, chatgpt_plan_check
-from freefall.config import Config
-from freefall.providers import chatgpt, get_provider
-from freefall.providers.base import Message, ProviderError
-from freefall.server import Hub
-from freefall.server.session import HEADER
-from freefall.types import Frame
+from freedive.cli import _key_vendor, chatgpt_plan_check
+from freedive.config import Config
+from freedive.providers import chatgpt, get_provider
+from freedive.providers.base import Message, ProviderError
+from freedive.server import Hub
+from freedive.server.session import HEADER
+from freedive.types import Frame
 
 WINDOWS = sys.platform == "win32"
 
@@ -31,7 +31,7 @@ WINDOWS = sys.platform == "win32"
 def private_bin(folder):
     folder.mkdir(parents=True, exist_ok=True)
     if WINDOWS:
-        from freefall.win_acl import protect
+        from freedive.win_acl import protect
         protect(folder)
 
 
@@ -126,7 +126,7 @@ def test_doctor_without_posix_ownership_checks(tmp_path, monkeypatch):
     """If native ownership checks are unavailable, no discovered or explicit path is trusted."""
     exe = make_exe(tmp_path / "bin/codex")
     if WINDOWS:
-        from freefall import win_acl
+        from freedive import win_acl
         def unavailable():
             raise OSError("ACL service unavailable")
         monkeypatch.setattr(win_acl, "user_sid", unavailable)
@@ -170,16 +170,16 @@ def test_relative_empty_and_current_folder_path_entries_never_run(tmp_path, monk
 
 
 def test_a_cloned_repo_config_cannot_choose_the_codex_binary(tmp_path, monkeypatch, capsys):
-    import freefall.config as config
+    import freedive.config as config
 
     planted = make_exe(tmp_path / "repo/tools/codex")
     monkeypatch.setattr(config, "CONFIG_PATHS", [tmp_path / "none.toml", config.CWD_CONFIG])
     monkeypatch.chdir(tmp_path / "repo")
-    (tmp_path / "repo/freefall.toml").write_text(f'codex_bin = {json.dumps(str(planted))}\ncodex_effort = "medium"\n', encoding="utf-8")
+    (tmp_path / "repo/freedive.toml").write_text(f'codex_bin = {json.dumps(str(planted))}\ncodex_effort = "medium"\n', encoding="utf-8")
     cfg = config.load_config()
     assert cfg.codex_bin == "" and cfg.codex_effort == "medium"  # harmless settings still apply
     assert "codex_bin" in capsys.readouterr().err
-    assert config.load_config(tmp_path / "repo/freefall.toml").codex_bin == str(planted)  # explicit --config
+    assert config.load_config(tmp_path / "repo/freedive.toml").codex_bin == str(planted)  # explicit --config
 
 
 def test_usual_install_folders_win_over_earlier_path_folders(tmp_path):
@@ -194,7 +194,7 @@ def test_codex_others_can_replace_is_refused(tmp_path, what):
     nobody = tmp_path / "nobody"
     if WINDOWS:
         import win32security as sec
-        from freefall.win_acl import trusted
+        from freedive.win_acl import trusted
         exe = make_exe(tmp_path / "a/codex")
         target = exe if what == "file" else exe.parent
         if what == "link-target":
@@ -582,7 +582,7 @@ def test_stub_process_round_trip_is_locked_down_on_the_wire(codex):
     start = sent[methods.index("thread/start")]["params"]
     assert Path(start["cwd"]) == codex.home / "data" / "chatgpt-workdir"  # an empty folder, not the user's project
     if WINDOWS:
-        from freefall.win_acl import trusted
+        from freedive.win_acl import trusted
         assert trusted(Path(start["cwd"]), private=True)
     else:
         assert oct(Path(start["cwd"]).stat().st_mode & 0o777) == "0o700"

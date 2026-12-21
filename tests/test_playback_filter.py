@@ -7,7 +7,7 @@ from unittest.mock import Mock
 import numpy as np
 import pytest
 
-from freefall.winapp import echo, secrets, voice_input as voice
+from freedive.winapp import echo, secrets, voice_input as voice
 
 
 def test_default_on_old_settings_and_persisted_opt_out(tmp_path, monkeypatch):
@@ -92,7 +92,7 @@ def test_failed_mic_open_releases_reference(devices):
 @pytest.mark.parametrize("mode", ["ptt", "trial", "hands_free"])
 @pytest.mark.parametrize("enabled", [True, False])
 def test_all_recording_modes_use_the_saved_setting(monkeypatch, mode, enabled):
-    from freefall.winapp import client
+    from freedive.winapp import client
 
     open_mic = Mock()
     monkeypatch.setattr(client, "open_stream", open_mic)

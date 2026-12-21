@@ -6,14 +6,14 @@ from unittest.mock import Mock
 
 import pytest
 
-from freefall import instant
-from freefall.act.executor import Executor
-from freefall.clock import SessionClock
+from freedive import instant
+from freedive.act.executor import Executor
+from freedive.clock import SessionClock
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows launcher")
 def test_open_failure_never_reports_success(monkeypatch, tmp_path):
-    from freefall.act import win_open
+    from freedive.act import win_open
     exe = tmp_path / "calc.exe"
     exe.write_bytes(b"")
     monkeypatch.setattr(win_open, "_focus_existing_exe", lambda _: False)
@@ -29,10 +29,10 @@ def test_open_failure_never_reports_success(monkeypatch, tmp_path):
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows launcher")
 def test_failed_open_blocks_calculation_before_any_key(monkeypatch):
-    from freefall.act.executor import Executor
-    from freefall.commands import Command, parse_line
-    from freefall.clock import SessionClock
-    from freefall.act import win_open
+    from freedive.act.executor import Executor
+    from freedive.commands import Command, parse_line
+    from freedive.clock import SessionClock
+    from freedive.act import win_open
     lines = instant.match("打开击断器，计算38×6-3。").lines
     backend = Mock()
     executor = Executor(backend, SessionClock(), live=True)
@@ -53,7 +53,7 @@ def test_failed_open_blocks_calculation_before_any_key(monkeypatch):
 def test_cloaked_and_minimized_frames_never_count_as_focused(monkeypatch):
     """Regression of packaged Win11 Calculator's real frame flags."""
     from ctypes import wintypes
-    from freefall.act import win_open
+    from freedive.act import win_open
     import ctypes
 
     shown = []
@@ -91,7 +91,7 @@ def test_cloaked_and_minimized_frames_never_count_as_focused(monkeypatch):
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows client")
 def test_voice_misheard_calculator_is_repaired_before_brain(monkeypatch):
-    from freefall.winapp import client as win
+    from freedive.winapp import client as win
     from unittest.mock import AsyncMock, Mock
     c = win.FreefallWindowsClient(win.AppSettings(mode="drive", allow_drive=True), Mock())
     c._connected = c._hf_active = True

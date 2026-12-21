@@ -1,0 +1,17 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Freedive">
+  <title>Freedive for Windows</title>
+  <defs>
+    <linearGradient id="night" x1="0" y1="0" x2=".72" y2="1">
+      <stop stop-color="#17375b"/><stop offset=".52" stop-color="#102340"/><stop offset="1" stop-color="#091329"/>
+    </linearGradient>
+    <linearGradient id="wing" x1=".22" y1="1" x2=".65" y2="0">
+      <stop stop-color="#1f92ff"/><stop offset=".52" stop-color="#42cdff"/><stop offset="1" stop-color="#a0f6ff"/>
+    </linearGradient>
+    <linearGradient id="lift" x1="0" y1="1" x2="1" y2=".2">
+      <stop stop-color="#16c8bf"/><stop offset="1" stop-color="#6cfdce"/>
+    </linearGradient>
+  </defs>
+  <rect x="5" y="5" width="246" height="246" rx="59" fill="url(#night)" stroke="#28496e" stroke-width="2"/>
+  <path fill="url(#wing)" d="M44 178 88 78 Q96 58 119 58 H218 L202 79 Q191 94 170 94 H122 L68 215 Z"/>
+  <path fill="url(#lift)" d="M128 111 H187 L170 134 Q159 148 139 148 H111 Z"/>
+</svg>

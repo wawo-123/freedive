@@ -10,13 +10,13 @@ from unittest.mock import AsyncMock, Mock
 from PIL import Image
 import pytest
 
-from freefall.capture.gate import detail_changed, detail_thumb, diff_score, thumbnail
-from freefall.config import Config
-from freefall.providers.fake import FakeProvider
-from freefall.server.session import Session
-from freefall.server.speech_view import SpeechScreens
-from freefall.types import Frame
-from freefall.winapp.speech_view import SpeechWindow, visible_target
+from freedive.capture.gate import detail_changed, detail_thumb, diff_score, thumbnail
+from freedive.config import Config
+from freedive.providers.fake import FakeProvider
+from freedive.server.session import Session
+from freedive.server.speech_view import SpeechScreens
+from freedive.types import Frame
+from freedive.winapp.speech_view import SpeechWindow, visible_target
 
 KEY = "a" * 32
 
@@ -92,7 +92,7 @@ def test_target_feedback_never_matches_document_text_or_disabled_controls():
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows client")
 @pytest.mark.parametrize("prelook, changed", [(False, False), (True, False), (False, True)])
 def test_live_capture_to_first_planner_turn(monkeypatch, prelook, changed):
-    from freefall.winapp import client as win
+    from freedive.winapp import client as win
     window = [41]
     shade = [20]
     messages = []
@@ -113,7 +113,7 @@ def test_live_capture_to_first_planner_turn(monkeypatch, prelook, changed):
 
     monkeypatch.setattr(win.mss, "MSS", lambda: SimpleNamespace(grab=grab))
     monkeypatch.setattr(win.focused_edit, "foreground", lambda: window[0])
-    monkeypatch.setattr("freefall.server.session.get_provider", lambda *_: Observer())
+    monkeypatch.setattr("freedive.server.session.get_provider", lambda *_: Observer())
     client = win.FreefallWindowsClient(win.AppSettings(mode="dry-run", voice_prelook=prelook), Mock())
     client._display = SimpleNamespace(x=0, y=0, width_pt=160, height_pt=90, display_id=1, scale=1)
     client._uia.capture_foreground = Mock(return_value=None)
@@ -184,7 +184,7 @@ def test_live_capture_to_first_planner_turn(monkeypatch, prelook, changed):
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows client")
 def test_changed_focus_during_planning_rejects_click(monkeypatch):
-    from freefall.winapp import client as win
+    from freedive.winapp import client as win
     client = win.FreefallWindowsClient(win.AppSettings(mode="drive", allow_drive=True), Mock())
     client._guard_window = SpeechWindow(1, 0, 41)
     client._frame_windows[1] = 41
@@ -205,7 +205,7 @@ def test_changed_focus_during_planning_rejects_click(monkeypatch):
     ("急停", True, False, False), ("急停", False, True, False),
 ])
 def test_emergency_stop_before_release_is_single_use(phrase, trial, truncated, stop):
-    from freefall.winapp import client as win
+    from freedive.winapp import client as win
     c = win.FreefallWindowsClient(win.AppSettings(), Mock())
     c._whisper = SimpleNamespace(preview=AsyncMock(return_value=phrase))
     c._local_engine = Mock(side_effect=AssertionError("must not execute stopped utterance"))

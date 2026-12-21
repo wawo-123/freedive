@@ -19,8 +19,8 @@ from websockets.sync.server import serve
 def run(root: Path):
     os.environ.update(QT_QPA_PLATFORM="offscreen", HF_HUB_OFFLINE="1", APPDATA=str(root))
     from PySide6.QtCore import QTimer, Qt
-    from freefall.winapp import client as win, main as desktop
-    from freefall.winapp.voice_input import FRAME_BYTES, RATE
+    from freedive.winapp import client as win, main as desktop
+    from freedive.winapp.voice_input import FRAME_BYTES, RATE
     from voice_e2e_test import read_pcm, synthesize_wav
 
     phrase = "用画图画一只可爱的小猫"

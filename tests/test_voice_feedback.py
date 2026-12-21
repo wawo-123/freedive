@@ -6,9 +6,9 @@ from unittest.mock import Mock, AsyncMock
 
 import pytest
 
-from freefall import video
-from freefall.audio.stt import FasterWhisperTranscription, _filter_whisper_text
-from freefall.winapp import task_feedback
+from freedive import video
+from freedive.audio.stt import FasterWhisperTranscription, _filter_whisper_text
+from freedive.winapp import task_feedback
 
 
 def test_editor_units_are_scoped_to_whole_navigation_commands():
@@ -38,7 +38,7 @@ def test_video_progress_is_bound_and_ordered():
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows app")
 def test_editor_decoder_reuse_and_lost_window(monkeypatch):
-    from freefall.winapp import client as win
+    from freedive.winapp import client as win
     c = win.FreefallWindowsClient(win.AppSettings(), Mock())
     c._server_video = c._connected = True
     c._emit = AsyncMock()
@@ -64,7 +64,7 @@ def test_editor_decoder_reuse_and_lost_window(monkeypatch):
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows app")
 def test_progress_and_summary_follow_actual_receipts():
-    from freefall.winapp import client as win
+    from freedive.winapp import client as win
     c = win.FreefallWindowsClient(win.AppSettings(mode="drive",allow_drive=True), Mock())
     c._execute_item = AsyncMock(return_value={"ok":True})
     c._emit = AsyncMock()
@@ -85,7 +85,7 @@ def test_progress_and_summary_follow_actual_receipts():
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows app")
 def test_progress_persists_and_yields_to_new_speech(monkeypatch):
     monkeypatch.setenv("QT_QPA_PLATFORM","offscreen")
-    from freefall.winapp import ui, voice_input
+    from freedive.winapp import ui, voice_input
     monkeypatch.setattr(ui,"exclude_from_capture",lambda _:None)
     app = ui.QApplication.instance() or ui.QApplication([])
     bar = ui.FloatingDiveBar(ui.AppSettings())
@@ -111,7 +111,7 @@ def test_progress_persists_and_yields_to_new_speech(monkeypatch):
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows app")
 def test_mic_state_does_not_overwrite_task_or_dictation(monkeypatch):
     monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
-    from freefall.winapp import ui, voice_input
+    from freedive.winapp import ui, voice_input
     monkeypatch.setattr(ui, "exclude_from_capture", lambda _: None)
     app = ui.QApplication.instance() or ui.QApplication([])
     bar = ui.FloatingDiveBar(ui.AppSettings())

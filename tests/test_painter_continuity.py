@@ -8,11 +8,11 @@ import numpy as np
 from PIL import Image, ImageDraw
 import pytest
 
-from freefall.act.events import HeldState, OSEvent, plan_events
-from freefall.act.mapping import Mapping
-from freefall.act import windows
-from freefall.commands import parse_line
-from freefall.painter import decompose as art, paint_win
+from freedive.act.events import HeldState, OSEvent, plan_events
+from freedive.act.mapping import Mapping
+from freedive.act import windows
+from freedive.commands import parse_line
+from freedive.painter import decompose as art, paint_win
 
 
 def test_nested_islands_are_painted_once_and_thin_branches_survive():

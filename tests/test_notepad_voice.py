@@ -4,8 +4,8 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-from freefall import instant
-from freefall.audio import notepad, stt
+from freedive import instant
+from freedive.audio import notepad, stt
 
 
 @pytest.mark.parametrize("text", [
@@ -81,7 +81,7 @@ def test_preview_and_final_both_use_the_local_prompt():
 class TestLocalNotepad:
     @pytest.fixture
     def client(self, monkeypatch):
-        from freefall.winapp import client as win
+        from freedive.winapp import client as win
         c = win.FreefallWindowsClient(win.AppSettings(mode="drive", allow_drive=True, stt="whisper:small"), Mock())
         c._connected = c._server_edit = True
         c._emit = AsyncMock()
@@ -108,7 +108,7 @@ class TestLocalNotepad:
         c._loop.run_until_complete(c._preview_voice(c._record_id, b"test", False))
         assert c.cb.on_caption.call_args.args[0].text == "保存这条记事"
         c._emit.assert_not_awaited()
-        from freefall.winapp.client import PreparedVoice
+        from freedive.winapp.client import PreparedVoice
         c._early = PreparedVoice(c._record_id, c._input_generation, c._whisper, None, 5)
         event = self.send(c)
         assert event.text == "保存这条记事。"
@@ -162,7 +162,7 @@ class TestLocalNotepad:
 def test_check_foreground_executable(monkeypatch):
     import win32api
     import win32process
-    from freefall.winapp import focused_edit
+    from freedive.winapp import focused_edit
 
     monkeypatch.setattr(focused_edit, "foreground", lambda: 42)
     monkeypatch.setattr(win32process, "GetWindowThreadProcessId", lambda hwnd: (123, 456))

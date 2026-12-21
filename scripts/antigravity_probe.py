@@ -11,9 +11,9 @@ import uuid
 import win32gui
 import win32process
 
-from freefall.winapp import client as win
-from freefall.winapp.handoff import WindowsComposer, deliver
-from freefall.winapp.journal import TaskSnapshots
+from freedive.winapp import client as win
+from freedive.winapp.handoff import WindowsComposer, deliver
+from freedive.winapp.journal import TaskSnapshots
 from voice_e2e_test import synthesize_wav, read_pcm
 
 

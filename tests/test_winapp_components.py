@@ -5,9 +5,9 @@ import sys
 
 import pytest
 
-from freefall import instant
-from freefall.act import win_open
-from freefall.winapp import secrets
+from freedive import instant
+from freedive.act import win_open
+from freedive.winapp import secrets
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows-only tests")
@@ -69,11 +69,11 @@ def test_chinese_voice_instant_commands():
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows-only tests")
 def test_stroke_command_and_smooth_events():
-    from freefall.commands import parse_line, Command
-    from freefall.act.events import HeldState, plan_events
-    from freefall.act.mapping import Mapping
-    from freefall.server.dispatch import stale
-    from freefall.types import DisplayGeometry, Frame
+    from freedive.commands import parse_line, Command
+    from freedive.act.events import HeldState, plan_events
+    from freedive.act.mapping import Mapping
+    from freedive.server.dispatch import stale
+    from freedive.types import DisplayGeometry, Frame
 
     cmd = parse_line("stroke 100 100 140 120 180 100 140 80", width=1280, height=720)
     assert isinstance(cmd, Command) and cmd.verb == "stroke"
@@ -94,9 +94,9 @@ def test_stroke_command_and_smooth_events():
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows-only tests")
 def test_client_executes_uia_press_and_type_across_tables():
     import asyncio
-    from freefall.winapp.client import ClientCallbacks, FreefallWindowsClient
-    from freefall.winapp.secrets import AppSettings
-    from freefall.winapp.win_uia import UIAElementRecord
+    from freedive.winapp.client import ClientCallbacks, FreefallWindowsClient
+    from freedive.winapp.secrets import AppSettings
+    from freedive.winapp.win_uia import UIAElementRecord
 
     logs = []
     cb = ClientCallbacks(
@@ -122,7 +122,7 @@ def test_client_executes_uia_press_and_type_across_tables():
 
 def test_opensky_vad_trim_silence():
     import numpy as np
-    from freefall.audio.stt import _trim_silence_pcm
+    from freedive.audio.stt import _trim_silence_pcm
 
     rate = 16000
     # 1.5s silence + 0.5s speech tone + 1.5s silence -> should trim dramatically
@@ -139,8 +139,8 @@ def test_opensky_vad_trim_silence():
 def test_opensky_run_guard_and_compaction():
     from io import BytesIO
     from PIL import Image
-    from freefall.brain.guard import RunGuard, compact_confirmed
-    from freefall.commands import parse_line
+    from freedive.brain.guard import RunGuard, compact_confirmed
+    from freedive.commands import parse_line
 
     g = RunGuard(warn_threshold=3, stop_threshold=5)
     c1 = parse_line("click 200 300", width=960, height=540)
@@ -149,8 +149,14 @@ def test_opensky_run_guard_and_compaction():
     w = g.check_command(c1)
     assert w is not None and w.severity == "warn"
     assert g.check_command(c1) is None
-    s = g.check_command(c1)
-    assert s is not None and s.severity == "stop"
+    for _ in range(24):
+        assert g.check_command(c1) is None
+    for verb in ("click", "double"):
+        near = RunGuard()
+        for i in range(12):
+            cmd = parse_line(f"{verb} {200 + i % 3} 300", width=960, height=540)
+            signal = near.check_command(cmd)
+            assert signal is None or signal.severity == "warn"
 
     # No-change 64x36 grid diff guard
     g2 = RunGuard(warn_threshold=2, stop_threshold=3)
@@ -172,8 +178,8 @@ def test_opensky_run_guard_and_compaction():
 
 
 def test_opensky_sensitive_hotkey_policy_and_journal(tmp_path):
-    from freefall.decide.local import risk_level
-    from freefall.winapp.journal import RunJournal
+    from freedive.decide.local import risk_level
+    from freedive.winapp.journal import RunJournal
 
     assert risk_level("press option+f4") >= 4.0
     assert risk_level("press control+shift+escape") >= 4.0
@@ -192,8 +198,8 @@ def test_opensky_sensitive_hotkey_policy_and_journal(tmp_path):
 
 def test_v9_painter_spec_voice_commands_and_decompose():
     from PIL import Image, ImageDraw
-    from freefall.painter.decompose import decompose_painting
-    from freefall.painter.spec import parse_paint_request
+    from freedive.painter.decompose import decompose_painting
+    from freedive.painter.spec import parse_paint_request
 
     # 1. Style + incremental region + diagram routing
     r_add = parse_paint_request("add:右上角:一只蓝色蝴蝶")

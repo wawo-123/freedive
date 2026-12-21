@@ -6,7 +6,7 @@ is what the operator sets, so the error must name it.
 """
 import pytest
 
-from freefall.providers.fake import create
+from freedive.providers.fake import create
 
 
 def test_missing_script_file_names_the_variable(tmp_path, monkeypatch):

@@ -1,18 +1,18 @@
 import asyncio
 import pytest
 
-from freefall.act.executor import Executor
-from freefall.act.quartz import DryRunBackend
-from freefall.brain import Brain, BrainConfig, timing_table
-from freefall.capture.ring import FrameRing
-from freefall.clock import SessionClock
-from freefall.decide.fake import FakeDecider
-from freefall.providers.fake import FakeProvider
-from freefall.providers.base import ProviderError
-from freefall.safety.gate import SafetyGate
-from freefall.safety.killswitch import KillSwitch
-from freefall.types import DisplayGeometry, Frame
-from freefall.act.executor import ExecResult
+from freedive.act.executor import Executor
+from freedive.act.quartz import DryRunBackend
+from freedive.brain import Brain, BrainConfig, timing_table
+from freedive.capture.ring import FrameRing
+from freedive.clock import SessionClock
+from freedive.decide.fake import FakeDecider
+from freedive.providers.fake import FakeProvider
+from freedive.providers.base import ProviderError
+from freedive.safety.gate import SafetyGate
+from freedive.safety.killswitch import KillSwitch
+from freedive.types import DisplayGeometry, Frame
+from freedive.act.executor import ExecResult
 
 DISPLAY = DisplayGeometry(1, 0, 0, 1512, 982, 2.0)
 
@@ -162,7 +162,7 @@ def test_done_with_low_step_done_is_unverified_in_dry_run():
 
 @pytest.mark.parametrize("after_action,expected,calls", [(False, "done", 2), (True, "error", 1)])
 def test_only_actionless_transient_blip_is_retried(monkeypatch, after_action, expected, calls):
-    monkeypatch.setattr("freefall.brain.loop.blip_delay", lambda exc: 0)
+    monkeypatch.setattr("freedive.brain.loop.blip_delay", lambda exc: 0)
     # In dry-run the click text is accepted but nothing is posted.
     brain, provider, backend, _ = make("click 10 10\ndone \"ok\"\n", dry_run=not after_action,
                                        early_done_threshold=None)
@@ -293,7 +293,7 @@ def test_step_done_timeout_does_not_report_success_or_repeat_an_action():
 
 
 def test_missing_step_done_probability_is_unverified():
-    from freefall.decide.base import Answer
+    from freedive.decide.base import Answer
 
     class NoProbability(FakeDecider):
         async def decide(self, questions, **kwargs):
@@ -497,6 +497,17 @@ def test_failed_stroke_does_not_arm_the_paint_guard():
     assert sum(e.kind == "key_down" and e.key == "z" for e in backend.posted) == 4
 
 
+def test_repeated_paint_clicks_continue_past_fifth_action():
+    brain, _, backend, _ = make(['click 40 40\n' * 8, 'done "ok"\n'],
+                                max_turns=3, early_done_threshold=None, verify_done=False,
+                                app_response_timeout_s=0.01)
+    brain.cfg.dry_run = False
+    result = asyncio.run(brain.run("嗯，把眼睛换成这个黑色。"))
+    assert result.status == "done"
+    assert sum(e.kind == "mouse_down" for e in backend.posted) == 8
+    assert sum(e.kind == "mouse_up" for e in backend.posted) == 8
+
+
 def test_normal_repeated_typing_still_uses_existing_limit_without_drawing():
     brain, provider, backend, _ = make(['type "hello"\n'] * 6 + ['done "ok"\n'],
                                        max_turns=7, early_done_threshold=None, verify_done=False,
@@ -522,7 +533,7 @@ def test_only_drawing_drags_enable_paint_protection(task, expected, count):
 
 
 def test_single_guard_event_for_repeated_commands_in_one_batch(tmp_path):
-    from freefall.telemetry import PlanLog, read_run
+    from freedive.telemetry import PlanLog, read_run
     brain, _, _, _ = make(["stroke 10 10 50 50 90 20\n", "press ctrl+z\n" * 8],
                           early_done_threshold=None, verify_done=False, app_response_timeout_s=0.001)
     brain.cfg.dry_run = False
@@ -556,3 +567,67 @@ def test_video_timeline_drag_never_arms_paint_guard_even_for_a_drawing_clip():
     result = asyncio.run(brain.run("把画一朵玫瑰的视频片段拖到开头"))
     assert result.status == "done"
     assert sum(e.kind == "key_down" and e.key == "z" for e in backend.posted) == 3
+
+@pytest.mark.parametrize('task', ['你来玩这个游戏2048。', '你来玩一下这个贪吃蛇游戏。', '你再玩一次。'])
+def test_game_only_one_command_per_observation(task):
+    brain, provider, _, _ = make(['press left\nwait 300\npress down\n' * 100, 'done "over"\n'], dry_run=True)
+    provider.chunk = 8192
+    result = asyncio.run(brain.run(task))
+    assert [t.command for t in result.timings] == ['press left', 'done "over"']
+    assert len(provider.calls) == 2
+    assert all('Gameplay override' in call['messages'][0].content for call in provider.calls)
+
+
+def test_game_stops_if_no_new_frame():
+    brain, provider, _, _ = make('press down\npress left\n', dry_run=False)
+    result = asyncio.run(brain.run('玩2048'))
+    assert result.status == 'unverified'
+    assert len(provider.calls) == 1
+    assert [t.command for t in result.timings] == ['press down']
+
+
+def test_number_alone_does_not_change_planner():
+    brain, provider, _, _ = make('press 2\npress 0\ndone "ok"\n', dry_run=True)
+    result = asyncio.run(brain.run('输入2048'))
+    assert len(result.timings) == 3
+
+
+def test_game_loop_error_is_not_retried():
+    brain, provider, _, _ = make('')
+    attempts = []
+    async def loop_error(*args, **kwargs):
+        attempts.append(kwargs['max_tokens'])
+        raise ProviderError('模型的正文陷入了循环', status=502, retry_after=0)
+        yield ''
+    provider.stream = loop_error
+    result = asyncio.run(brain.run('玩2048'))
+    assert attempts == [96]
+    assert result.status == 'error' and '未自动重试' in result.error
+
+
+def test_game_keeps_playing_after_one_successful_move():
+    brain, provider, backend, _ = make([
+        'press left\npress down\n' * 128, 'press up\nwait 300\n' * 128, 'done "over"\n',
+    ], dry_run=False, verify_done=False)
+    provider.chunk = 4096
+    settle = brain._settle
+
+    async def update_board():
+        jpeg = b'changed' + bytes([len(backend.posted)])
+        brain.ring.push(Frame(jpeg, 1280, 831, brain.clock.now(), display=DISPLAY))
+        await settle()
+
+    brain._settle = update_board
+    result = asyncio.run(brain.run('玩2048'))
+    assert result.status == 'done'
+    assert [e.key for e in backend.posted if e.kind == 'key_down'] == ['left', 'up']
+    assert [t.turn for t in result.timings] == [1, 2, 3]
+
+
+def test_default_turn_budget_allows_more_than_25_turns():
+    from freedive.config import Config
+    assert Config().max_turns == BrainConfig().max_turns == 0
+    brain, provider, _, _ = make([f'move {i} 80\n' for i in range(1, 28)] + ['done "ok"\n'], max_turns=0)
+    result = asyncio.run(brain.run('test'))
+    assert result.status == 'done' and result.turns == 28
+    assert 'Turn 28.' in provider.calls[-1]['messages'][-1].content

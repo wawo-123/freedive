@@ -8,9 +8,9 @@ ROOT = Path(__file__).resolve().parents[1]
 MOVES = (("app", "clients/macos"),)
 # Relative paths use the post-migration layout. The Python package remains in src.
 EDITS = (
-    ("src/freefall/bench_live.py", "app/build/", "clients/macos/build/"),
-    ("src/freefall/bench_live.py", "app/scripts/bundle.sh", "clients/macos/scripts/bundle.sh"),
-    ("src/freefall/cli.py", "app/build/", "clients/macos/build/"),
+    ("src/freedive/bench_live.py", "app/build/", "clients/macos/build/"),
+    ("src/freedive/bench_live.py", "app/scripts/bundle.sh", "clients/macos/scripts/bundle.sh"),
+    ("src/freedive/cli.py", "app/build/", "clients/macos/build/"),
     ("tests/test_bench_live.py", "app/build", "clients/macos/build"),
 )
 

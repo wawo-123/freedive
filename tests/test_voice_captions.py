@@ -6,11 +6,11 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-from freefall.audio import stt
+from freedive.audio import stt
 
 
 def test_early_padding_preserves_decay_and_checks_soft_half_frames():
-    from freefall.winapp.voice_input import BLOCK, FRAME_BYTES, quiet_padding
+    from freedive.winapp.voice_input import BLOCK, FRAME_BYTES, quiet_padding
     quiet = bytes(FRAME_BYTES)
     # An entire frame at RMS 28 would pass, but its second half has RMS 40.
     tail = bytes(BLOCK) + bytes([40, 0]) * (BLOCK // 2)
@@ -43,8 +43,8 @@ def test_low_confidence_segment_cannot_shorten_a_command():
 
 
 def test_external_recognizer_can_return_complete_text_and_empty_feedback():
-    from freefall.config import Config
-    from freefall.server.session import Session
+    from freedive.config import Config
+    from freedive.server.session import Session
     async def run():
         s = Session(Config())
         s.capabilities.add('voice.captions')
@@ -65,8 +65,8 @@ def test_external_recognizer_can_return_complete_text_and_empty_feedback():
 
 
 def test_local_transcript_respects_tripped_frame_guard():
-    from freefall.config import Config
-    from freefall.server.session import Session
+    from freedive.config import Config
+    from freedive.server.session import Session
 
     async def run():
         s = Session(Config())
@@ -84,7 +84,7 @@ def test_local_transcript_respects_tripped_frame_guard():
 class TestVoiceClient:
     @pytest.fixture
     def audio(self, monkeypatch):
-        from freefall.winapp import client as win
+        from freedive.winapp import client as win
         c = win.FreefallWindowsClient(win.AppSettings(mode='dry-run'), Mock())
         c._connected = c._server_handoff = True
         # These fixtures use constant DC frames, not speech waveforms.
@@ -180,7 +180,7 @@ class TestVoiceClient:
 
     @pytest.mark.parametrize("scenario", ["same", "failed", "switched", "expired"])
     def test_read_only_binding_is_scoped_to_utterance(self, audio, monkeypatch, scenario):
-        from freefall.winapp import focused_edit
+        from freedive.winapp import focused_edit
         c, push, tick, events = audio
         c.settings.mode = "drive"
         c.settings.allow_drive = True
@@ -515,8 +515,8 @@ class TestVoiceClient:
         c._emit.assert_not_awaited()
 
     def test_settings_and_caption_display(self, monkeypatch):
-        from freefall.winapp import ui, voice_input
-        from freefall.winapp.main import _Bridge
+        from freedive.winapp import ui, voice_input
+        from freedive.winapp.main import _Bridge
         monkeypatch.setenv('QT_QPA_PLATFORM', 'offscreen')
         monkeypatch.setattr(ui,'load_secrets',lambda:{})
         monkeypatch.setattr(ui,'save_secrets',Mock())
@@ -557,7 +557,7 @@ class TestVoiceClient:
 
 
 def test_steady_background_change_recovers_without_waiting_a_minute():
-    from freefall.winapp.voice_input import SpeechGate
+    from freedive.winapp.voice_input import SpeechGate
     gate = SpeechGate()
     assert all(gate.feed(b'ab', rms) == 'idle' for rms in [20]*20)
     # Recovery after a 60-second overrun is explicit; it must not run during speech.
@@ -574,7 +574,7 @@ def test_steady_background_change_recovers_without_waiting_a_minute():
 
 
 def test_sustained_voice_is_not_reclassified_as_background():
-    from freefall.winapp.voice_input import SpeechGate
+    from freedive.winapp.voice_input import SpeechGate
     gate = SpeechGate()
     assert all(gate.feed(b'ab', 20) == 'idle' for _ in range(20))
     states = [gate.feed(b'ab', 600) for _ in range(40)]
@@ -586,7 +586,7 @@ def test_sustained_voice_is_not_reclassified_as_background():
 @pytest.mark.parametrize("verdict", [True, False, RuntimeError("VAD unavailable")])
 def test_gain_jump_requires_non_speech_before_ending(verdict):
     from concurrent.futures import Future
-    from freefall.winapp.voice_input import SpeechGate
+    from freedive.winapp.voice_input import SpeechGate
     gate = SpeechGate()
     for rms in [20]*18 + [800]*12 + [24]*8:
         gate.feed(b'ab', rms)
@@ -609,7 +609,7 @@ def test_gain_jump_requires_non_speech_before_ending(verdict):
 
 def test_tail_detection_cannot_cut_resumed_speech_or_affect_a_new_recording():
     from concurrent.futures import Future
-    from freefall.winapp.voice_input import SpeechGate
+    from freedive.winapp.voice_input import SpeechGate
     gate = SpeechGate()
     future = Future()
     for rms in [20]*18 + [800]*12 + [160]*30:
@@ -626,7 +626,7 @@ def test_tail_detection_cannot_cut_resumed_speech_or_affect_a_new_recording():
 
 def test_onset_preserves_first_syllable_and_ignores_cancelled_checks():
     from concurrent.futures import Future
-    from freefall.winapp.voice_input import SpeechGate
+    from freedive.winapp.voice_input import SpeechGate
     pending = []
     def submit(pcm):
         result = Future()
@@ -656,7 +656,7 @@ def test_local_vad_distinguishes_fan_and_soft_command(speech_sample):
     from concurrent.futures import Future
     np = pytest.importorskip('numpy')
     pytest.importorskip('faster_whisper.vad')
-    from freefall.winapp.voice_input import SpeechGate, background_only, energy, BLOCK, RATE
+    from freedive.winapp.voice_input import SpeechGate, background_only, energy, BLOCK, RATE
     def submit(pcm):
         result = Future()
         result.set_result(background_only(pcm))

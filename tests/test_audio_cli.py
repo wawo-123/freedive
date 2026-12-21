@@ -3,10 +3,10 @@ import asyncio
 import json
 import math
 
-from freefall.audio import EnergyVAD, FakeSTT, VoicePipeline, read_wav, write_wav
-from freefall.audio.sources import resample, wav_chunks
-from freefall.cli import build_parser, main
-from freefall.decide.fake import FakeDecider
+from freedive.audio import EnergyVAD, FakeSTT, VoicePipeline, read_wav, write_wav
+from freedive.audio.sources import resample, wav_chunks
+from freedive.cli import build_parser, main
+from freedive.decide.fake import FakeDecider
 
 RATE = 16000
 
@@ -154,8 +154,8 @@ def test_voice_source_failure_is_reported_not_hung(monkeypatch):
 
     import pytest
 
-    from freefall import audio, cli
-    from freefall.config import Config
+    from freedive import audio, cli
+    from freedive.config import Config
 
     async def broken_mic(*_a, **_k):
         raise RuntimeError("live mic needs the voice extra")
@@ -179,8 +179,8 @@ def test_gemini_stt_mocked(monkeypatch):
 
     import httpx
 
-    from freefall.audio import stt as stt_mod
-    from freefall.config import Config
+    from freedive.audio import stt as stt_mod
+    from freedive.config import Config
 
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
     seen = {}
@@ -212,8 +212,8 @@ def _stt_capture(monkeypatch, spec, env=None):
 
     import httpx
 
-    from freefall.audio import stt as stt_mod
-    from freefall.config import Config
+    from freedive.audio import stt as stt_mod
+    from freedive.config import Config
 
     for name in ("OPENAI_API_KEY", "OPENAI_COMPATIBLE_API_KEY"):
         monkeypatch.delenv(name, raising=False)

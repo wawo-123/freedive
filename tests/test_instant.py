@@ -14,12 +14,12 @@ import pytest
 from PIL import Image
 from ws_test_server import socket_dir, ws_connection
 
-from freefall import instant
-from freefall.commands import Command, Rejected, parse_line
-from freefall.config import Config
-from freefall.safety.gate import SafetyGate
-from freefall.server import Hub
-from freefall.server.session import HEADER
+from freedive import instant
+from freedive.commands import Command, Rejected, parse_line
+from freedive.config import Config
+from freedive.safety.gate import SafetyGate
+from freedive.server import Hub
+from freedive.server.session import HEADER
 
 
 ZOOM_KEY = "control" if sys.platform == "win32" else "cmd"
@@ -200,7 +200,7 @@ class NoNetwork:
         monkeypatch.setattr(socket.socket, "connect", connect)
         monkeypatch.setattr(socket.socket, "connect_ex", connect_ex)
         monkeypatch.setattr(socket, "getaddrinfo", getaddrinfo)
-        monkeypatch.setattr("freefall.server.session.get_provider", no_model)
+        monkeypatch.setattr("freedive.server.session.get_provider", no_model)
 
 
 @asynccontextmanager
@@ -356,7 +356,7 @@ def test_unmatched_text_still_goes_to_the_model(monkeypatch):
         built.append(args[0])
         return Planner()
 
-    monkeypatch.setattr("freefall.server.session.get_provider", provider)
+    monkeypatch.setattr("freedive.server.session.get_provider", provider)
 
     async def run():
         async with client("dry-run", decider="fake") as (ws, s):
@@ -372,3 +372,24 @@ def test_unmatched_text_still_goes_to_the_model(monkeypatch):
 
     asyncio.run(run())
     assert built == ["openai:gpt-6-luna", "openai:gpt-6-luna"]
+
+
+def test_zh_numerals_and_colon_in_calculator():
+    cases = [
+        ("打开计算器，计算一下：三十五乘以六。", "35*6"),
+        ("打开计算器算一下二百一十加八", "210+8"),
+        ("算一下三点五乘以四加十二", "3.5*4+12"),
+        ("计算一百零八除以九", "108/9"),
+        ("计算两百五加一千二", "250+1200"),
+        ("计算三万五减五千", "35000-5000"),
+        ("算一下括号十五加五括号乘以二", "(15+5)*2"),
+    ]
+    for spoken, expected in cases:
+        intent = instant.calculation(spoken)
+        assert intent is not None, spoken
+        assert intent.utility == "calculator" and intent.text == expected
+        assert f'type "{expected}"' in intent.lines
+
+    assert instant.calculator_followup("再乘以六") == ("op", "*6")
+    assert instant.calculator_followup("再减去九十") == ("op", "-90")
+    assert instant.calculator_followup("再算一下：三十五乘以六") == ("expr", "35*6")

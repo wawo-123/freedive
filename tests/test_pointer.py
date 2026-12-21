@@ -12,25 +12,25 @@ from PIL import Image
 
 from ws_test_server import socket_dir, ws_connection, ws_endpoint
 
-from freefall.act.executor import Executor
-from freefall.act.quartz import DryRunBackend
-from freefall.brain import Brain, BrainConfig
-from freefall.capture.ring import FrameRing
-from freefall.cli import pointer_check
-from freefall.clock import SessionClock
-from freefall.commands import Command, Rejected, parse_line
-from freefall.config import Config, load_config
-from freefall.decide.fake import FakeDecider
-from freefall.point import PointerError, get_pointer, guard_for, pointer_url
-from freefall.point.dexter import DexterPointer, PointResult, cleartext_remote, probe
-from freefall.point.gestures import Gesture, Lane, classify
-from freefall.point.wire import Rect, WireError, decode
-from freefall.privacy import box_around
-from freefall.providers.fake import FakeProvider
-from freefall.safety.gate import SafetyGate
-from freefall.safety.killswitch import KillSwitch
-from freefall.server.session import Session
-from freefall.types import Frame
+from freedive.act.executor import Executor
+from freedive.act.quartz import DryRunBackend
+from freedive.brain import Brain, BrainConfig
+from freedive.capture.ring import FrameRing
+from freedive.cli import pointer_check
+from freedive.clock import SessionClock
+from freedive.commands import Command, Rejected, parse_line
+from freedive.config import Config, load_config
+from freedive.decide.fake import FakeDecider
+from freedive.point import PointerError, get_pointer, guard_for, pointer_url
+from freedive.point.dexter import DexterPointer, PointResult, cleartext_remote, probe
+from freedive.point.gestures import Gesture, Lane, classify
+from freedive.point.wire import Rect, WireError, decode
+from freedive.privacy import box_around
+from freedive.providers.fake import FakeProvider
+from freedive.safety.gate import SafetyGate
+from freedive.safety.killswitch import KillSwitch
+from freedive.server.session import Session
+from freedive.types import Frame
 
 W, H = 400, 300
 APP = (100, 80, 300, 220)  # the target app's window in frame px; black elsewhere
@@ -361,8 +361,8 @@ def test_pointer_lines_cannot_nest_a_point():
 def test_background_point_goes_through_session_brain_and_wire_sink(monkeypatch):
     """A point line in background mode: each pointer line gets a cmd id, the
     gate and a computer.commands round trip in background mode; nothing else."""
-    from freefall.server import Hub
-    from freefall.server.session import HEADER
+    from freedive.server import Hub
+    from freedive.server.session import HEADER
 
     pointer = ScriptedPointer(["move 150 100", "click 200 150"])
     monkeypatch.setattr(Session, "pointer", lambda self: pointer if self.target_app else None)
@@ -475,7 +475,7 @@ def test_pointer_config_and_url_rules(monkeypatch, empty_config):
 
 
 def test_url_errors_never_print_a_secret():
-    from freefall.point.dexter import check_url
+    from freedive.point.dexter import check_url
 
     at = chr(64)
     bad = [
@@ -544,7 +544,7 @@ def test_probe_handshake_sends_no_frames():
 
 
 def test_mcp_point_tool_quotes_the_instruction():
-    from freefall.mcp import build
+    from freedive.mcp import build
 
     class Bridge:
         async def call(self, op, **args):

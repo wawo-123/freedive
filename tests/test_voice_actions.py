@@ -10,9 +10,9 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from PIL import Image
 
-from freefall import instant
-from freefall.config import Config
-from freefall.server.session import HEADER, Session
+from freedive import instant
+from freedive.config import Config
+from freedive.server.session import HEADER, Session
 
 
 @pytest.mark.parametrize('text,body,target,check', [
@@ -66,7 +66,7 @@ class Editor:
 
 
 async def exercise(monkeypatch, phrase, approve=True, switch=False, mode='drive', audio=None):
-    from freefall.winapp import client as win, focused_edit
+    from freedive.winapp import client as win, focused_edit
     editor = Editor()
     monkeypatch.setitem(sys.modules, 'uiautomation', SimpleNamespace(
         UIAutomationInitializerInThread=nullcontext, GetFocusedControl=lambda: editor.control,
@@ -75,7 +75,7 @@ async def exercise(monkeypatch, phrase, approve=True, switch=False, mode='drive'
     monkeypatch.setattr(focused_edit.WindowsComposer, 'foreground', lambda self, app: (77, 99991))
     monkeypatch.setattr(focused_edit.WindowsComposer, 'read', lambda self, target: editor.value.Value)
     monkeypatch.setattr(win, 'get_cursor_pos', lambda: (0,0))
-    monkeypatch.setattr('freefall.server.session.get_provider', Mock(side_effect=AssertionError('planner called')))
+    monkeypatch.setattr('freedive.server.session.get_provider', Mock(side_effect=AssertionError('planner called')))
     c = win.FreefallWindowsClient(win.AppSettings(mode=mode, allow_drive=True), Mock())
     c._backend = editor
     if audio is None:
@@ -141,7 +141,7 @@ class TestVoiceAction:
         assert all(call.args[0]!='done' for call in cb.on_log.call_args_list)
 
     def test_only_reply_is_not_completion(self):
-        from freefall.winapp import client as win
+        from freedive.winapp import client as win
         c = win.FreefallWindowsClient(win.AppSettings(mode='drive', allow_drive=True), Mock())
         async def run():
             for kind, data in [('task.updated',dict(title='检查',task_id=7,state='active')),
@@ -159,7 +159,7 @@ class TestVoiceAction:
         (1, 0, 'partial'), (1, 1, 'partial'), (0, 1, 'submitted'),
     ])
     def test_terminal_status_distinguishes_replies_from_attempted_actions(self, failures, successes, expected_tag):
-        from freefall.winapp import client as win
+        from freedive.winapp import client as win
         c = win.FreefallWindowsClient(win.AppSettings(mode='drive', allow_drive=True), Mock())
 
         async def run():
@@ -180,7 +180,7 @@ class TestVoiceAction:
             c._loop.close()
 
     def test_failed_native_edit_is_not_logged_as_a_reply(self, monkeypatch):
-        from freefall.winapp import client as win, focused_edit
+        from freedive.winapp import client as win, focused_edit
         phrase = '在当前界面输入：测试'
         c = win.FreefallWindowsClient(win.AppSettings(mode='drive', allow_drive=True), Mock())
         c._connected = True
@@ -206,7 +206,7 @@ class TestVoiceAction:
 
 def test_unverifiable_edit_is_not_retried(monkeypatch):
     from types import SimpleNamespace
-    from freefall.winapp import focused_edit
+    from freedive.winapp import focused_edit
     control = SimpleNamespace(GetValuePattern=lambda: None, GetTextPattern=lambda: None)
     auto = SimpleNamespace(GetFocusedControl=lambda: control)
     field = focused_edit.Field(77, (1,), b'empty')

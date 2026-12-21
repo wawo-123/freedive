@@ -9,12 +9,12 @@ import asyncio
 
 import pytest
 
-from freefall.brain import Brain, BrainConfig, system_prompt
-from freefall.capture.ring import FrameRing
-from freefall.clock import SessionClock
-from freefall.act.executor import Executor
-from freefall.act.quartz import DryRunBackend
-from freefall.commands import (
+from freedive.brain import Brain, BrainConfig, system_prompt
+from freedive.capture.ring import FrameRing
+from freedive.clock import SessionClock
+from freedive.act.executor import Executor
+from freedive.act.quartz import DryRunBackend
+from freedive.commands import (
     NORM1000,
     PIXELS,
     Command,
@@ -24,13 +24,13 @@ from freefall.commands import (
     parse_all,
     parse_line,
 )
-from freefall.config import Config
-from freefall.decide.fake import FakeDecider
-from freefall.providers import get_provider
-from freefall.providers.fake import FakeProvider
-from freefall.safety.gate import SafetyGate
-from freefall.safety.killswitch import KillSwitch
-from freefall.types import Frame
+from freedive.config import Config
+from freedive.decide.fake import FakeDecider
+from freedive.providers import get_provider
+from freedive.providers.fake import FakeProvider
+from freedive.safety.gate import SafetyGate
+from freedive.safety.killswitch import KillSwitch
+from freedive.types import Frame
 
 
 def one(text, w, h, space=NORM1000):
@@ -132,7 +132,7 @@ def test_prompt_names_the_grid_only_for_grid_models():
 
 def test_prompt_uses_menus_by_keyboard_and_its_keys_parse(monkeypatch):
     from types import SimpleNamespace
-    from freefall.brain import prompt
+    from freedive.brain import prompt
 
     monkeypatch.setattr(prompt, "sys", SimpleNamespace(platform="darwin"))
     for space in (PIXELS, NORM1000):

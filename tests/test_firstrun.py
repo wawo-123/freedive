@@ -11,15 +11,15 @@ import pytest
 
 from ws_test_server import socket_dir, ws_connection
 
-from freefall.cli import (app_selection, build_parser, doctor_fixes, doctor_notes, exit_with_app, main,
+from freedive.cli import (app_selection, build_parser, doctor_fixes, doctor_notes, exit_with_app, main,
                               selected_key_report, serve_notes)
-from freefall.commands import Command, parse_all, parse_line
-from freefall.config import Config
-from freefall.providers import get_provider
-from freefall.providers.fake import DEMO_SCRIPT
-from freefall.server import Hub
-from freefall.server.dispatch import DryRunOnly, WireSink
-from freefall.server.session import HEADER, Session
+from freedive.commands import Command, parse_all, parse_line
+from freedive.config import Config
+from freedive.providers import get_provider
+from freedive.providers.fake import DEMO_SCRIPT
+from freedive.server import Hub
+from freedive.server.dispatch import DryRunOnly, WireSink
+from freedive.server.session import HEADER, Session
 
 FAKE_OR_KEY = "sk-or-v1-" + "x" * 24  # synthetic, built at runtime
 ALL_OK = [("Screen Recording", "ok", ""), ("Input Monitoring", "ok", ""), ("Post events", "ok", ""),
@@ -111,14 +111,14 @@ class _Run:
 
 def test_doctor_names_the_selected_model_and_its_key(monkeypatch):
     _clear_keys(monkeypatch)
-    monkeypatch.setenv("FREEFALL_KEYCHAIN_SERVICE", "ai.freefall.test")
+    monkeypatch.setenv("FREEFALL_KEYCHAIN_SERVICE", "ai.freedive.test")
     run = _Run("OpenRouter", True)
     app = app_selection(run)
     assert app == ("OpenRouter", True)
     keychain_call = run.calls[1]
     assert keychain_call[:2] == ["/usr/bin/security", "find-generic-password"]
     assert "-w" not in keychain_call and "-g" not in keychain_call  # never reads the secret
-    assert keychain_call[keychain_call.index("-s") + 1] == "ai.freefall.test"
+    assert keychain_call[keychain_call.index("-s") + 1] == "ai.freedive.test"
     lines = selected_key_report(Config(provider="openrouter:x/y"), *app)
     assert lines[0] == "Selected model: openrouter:x/y. Its key OPENROUTER_API_KEY is NOT set in this terminal."
     assert "saved in the Keychain" in lines[1] and "only to the brain the app starts" in lines[1]
@@ -157,7 +157,7 @@ def test_serve_treats_off_and_none_pointer_as_disabled(monkeypatch, capsys):
     async def fake_serve(*args, **kwargs):
         return None
 
-    monkeypatch.setattr("freefall.server.serve", fake_serve)
+    monkeypatch.setattr("freedive.server.serve", fake_serve)
     for value in ("off", "none"):
         args = build_parser().parse_args(
             ["serve", "--provider", "fake:demo", "--decider", "local", "--pointer", value]
@@ -277,7 +277,7 @@ def test_scripted_sink_refuses_each_line_outside_dry_run():
 def test_serve_explains_a_busy_port_on_any_platform(monkeypatch, capsys):
     import errno
 
-    import freefall.server as server
+    import freedive.server as server
 
     async def busy(*args, **kwargs):
         raise OSError(errno.EADDRINUSE, "address already in use")

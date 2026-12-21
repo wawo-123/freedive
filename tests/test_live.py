@@ -9,17 +9,17 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from PIL import Image
 
-from freefall.config import Config
-from freefall.elements import ElementStore
-from freefall.live import Resolver, make_backend, match_ax
-from freefall.live.agent import voiced
-from freefall.live.base import LiveEvent, Usage, resample_pcm16
-from freefall.live.fake import FakeLiveBackend
-from freefall.live.gemini import GeminiLiveBackend, usage_from
-from freefall.live.openai import OpenAIRealtimeBackend
-from freefall.live.openai import usage_from as oa_usage
-from freefall.server.session import Session
-from freefall.types import Frame
+from freedive.config import Config
+from freedive.elements import ElementStore
+from freedive.live import Resolver, make_backend, match_ax
+from freedive.live.agent import voiced
+from freedive.live.base import LiveEvent, Usage, resample_pcm16
+from freedive.live.fake import FakeLiveBackend
+from freedive.live.gemini import GeminiLiveBackend, usage_from
+from freedive.live.openai import OpenAIRealtimeBackend
+from freedive.live.openai import usage_from as oa_usage
+from freedive.server.session import Session
+from freedive.types import Frame
 
 FIXTURE = [
     dict(role="AXStaticText", value="Fixture", x=907, y=526, w=54, h=20),
@@ -79,7 +79,7 @@ class StubGeminiSession:
 
     async def recv_message(self):
         if not self.msgs:
-            from freefall.providers.base import ProviderError
+            from freedive.providers.base import ProviderError
 
             raise ProviderError("closed")
         return self.msgs.pop(0)
@@ -110,7 +110,7 @@ def test_gemini_events_parsing():
 
 def test_openai_session_update_has_tools_and_vad():
     b = OpenAIRealtimeBackend(api_key="k")
-    from freefall.live import TOOLS
+    from freedive.live import TOOLS
 
     s = b.session_update("sys", TOOLS)["session"]
     assert {t["name"] for t in s["tools"]} == {"act", "find", "check", "say", "task"}
@@ -120,7 +120,7 @@ def test_openai_session_update_has_tools_and_vad():
 
 @pytest.mark.parametrize(("limit", "expected"), [(1, "FFFFF"), (2, "FCFFC"), (3, "FCCFC")])
 def test_openai_crops_keep_a_full_screen_in_context(limit, expected):
-    from freefall.live.agent import LiveAgent
+    from freedive.live.agent import LiveAgent
 
     # F = full screen, C = crop. Two small changes, a new screen, then a small change.
     screen = Image.new("RGB", (320, 160))
@@ -170,7 +170,7 @@ def test_openai_crops_cannot_outlive_their_screen(monkeypatch):
     cm = AsyncMock()
     first, second = AsyncMock(), AsyncMock()
     cm.__aenter__.side_effect = [first, second]
-    monkeypatch.setattr("freefall.live.openai.connect", Mock(return_value=cm))
+    monkeypatch.setattr("freedive.live.openai.connect", Mock(return_value=cm))
 
     async def run():
         backend = OpenAIRealtimeBackend(api_key="k")
@@ -211,7 +211,7 @@ def local_session():
 @pytest.mark.parametrize("in_flight", [False, True])
 def test_live_wakes_on_a_matching_table_but_uses_fresh_coordinates(monkeypatch, in_flight):
     # Make polling too late to pass, without relying on sub-250 ms scheduling.
-    monkeypatch.setattr("freefall.live.resolve.AX_POLL_S", 30)
+    monkeypatch.setattr("freedive.live.resolve.AX_POLL_S", 30)
 
     async def run():
         s, _ = local_session()
@@ -272,7 +272,7 @@ def test_provider_disconnect_releases_live_session_for_restart():
 
 
 def test_live_ignores_unchanged_and_unrelated_tables(monkeypatch):
-    monkeypatch.setattr("freefall.live.resolve.AX_POLL_S", 30)
+    monkeypatch.setattr("freedive.live.resolve.AX_POLL_S", 30)
 
     async def run():
         store = ElementStore()
@@ -444,7 +444,7 @@ def test_scripted_models_need_dry_run_or_a_declared_target_app():
 
 
 def test_grounder_follows_the_provider_coordinate_space():
-    from freefall.live.resolve import ProviderGrounder
+    from freedive.live.resolve import ProviderGrounder
 
     class Stub:
         def __init__(self, space, reply):

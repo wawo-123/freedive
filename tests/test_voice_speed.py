@@ -10,11 +10,11 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from PIL import Image
 
-from freefall import instant
-from freefall.audio import stt
-from freefall.config import Config
-from freefall.elements import parse_table
-from freefall.server.session import HEADER, Session
+from freedive import instant
+from freedive.audio import stt
+from freedive.config import Config
+from freedive.elements import parse_table
+from freedive.server.session import HEADER, Session
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows shortcuts")
@@ -33,8 +33,8 @@ def test_shortcuts(text, line):
     ("再往下划一点", 120), ("向下滚动3次", 360), ("往上滑动一点儿", -120),
 ])
 def test_scroll_direction(text, dy):
-    from freefall.act.events import HeldState, plan_events
-    from freefall.commands import parse_line
+    from freedive.act.events import HeldState, plan_events
+    from freedive.commands import parse_line
     line = instant.plan(instant.match(text), 100, 100, (24, 35))[0]
     assert line == f"scroll 24 35 0 {dy}"
     events = plan_events(parse_line(line), SimpleNamespace(to_global=lambda x, y: (x, y)), HeldState())
@@ -93,7 +93,7 @@ def test_local_element_must_be_unique_and_enabled():
 
 
 def test_session_local_navigation_and_followup(monkeypatch):
-    monkeypatch.setattr("freefall.server.session.get_provider", Mock(side_effect=AssertionError("planner called")))
+    monkeypatch.setattr("freedive.server.session.get_provider", Mock(side_effect=AssertionError("planner called")))
 
     async def run():
         events = asyncio.Queue()
@@ -133,7 +133,7 @@ def test_session_local_navigation_and_followup(monkeypatch):
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows client")
 class TestVoiceSpeed:
     def test_window_changed_does_not_click(self, monkeypatch):
-        from freefall.winapp.win_uia import UIAElementRecord, WindowsUIASnapshot
+        from freedive.winapp.win_uia import UIAElementRecord, WindowsUIASnapshot
         import win32gui
         r = UIAElementRecord(1, "AXButton", "设置", 10, 20, (5,15,10,10), True, hwnd=77, runtime_id=(7,8))
         ctrl = SimpleNamespace(IsEnabled=True, IsPassword=False, IsOffscreen=False,
@@ -155,7 +155,7 @@ class TestVoiceSpeed:
         assert not store.still_at_point(r)
 
     def test_preparation_does_not_launch(self, monkeypatch, tmp_path):
-        from freefall.act import win_open
+        from freedive.act import win_open
         path = tmp_path / "notepad.exe"
         path.touch()
         monkeypatch.setattr(win_open, "_prepared", {})
@@ -173,8 +173,8 @@ class TestVoiceSpeed:
         assert win_open._take_prepared("记事本") is None
 
     def test_recording_captures_changes_but_planner_reads_latest_per_turn(self, monkeypatch):
-        from freefall.winapp import client as win
-        from freefall.providers.fake import FakeProvider
+        from freedive.winapp import client as win
+        from freedive.providers.fake import FakeProvider
 
         seen = []
 
@@ -191,7 +191,7 @@ class TestVoiceSpeed:
 
         monkeypatch.setattr(win.mss, "MSS", lambda: SimpleNamespace(grab=grab))
         monkeypatch.setattr(win.focused_edit, "foreground", lambda: 0)
-        monkeypatch.setattr("freefall.server.session.get_provider", lambda *_: Observer())
+        monkeypatch.setattr("freedive.server.session.get_provider", lambda *_: Observer())
         c = win.FreefallWindowsClient(win.AppSettings(mode="dry-run"), Mock())
         c._display = SimpleNamespace(x=0, y=0, width_pt=128, height_pt=64, display_id=1, scale=1)
         c._connected = c._recording_voice = True
@@ -225,14 +225,14 @@ class TestVoiceSpeed:
             c._loop.close()
 
     def test_capture_pacing(self):
-        from freefall.winapp.client import capture_delay
+        from freedive.winapp.client import capture_delay
         assert capture_delay(.25, True, 6) == .125
         assert capture_delay(.25, False, 1) == .25
         assert capture_delay(.25, False, 6) == .75
 
     @pytest.mark.parametrize("resume", [True, False])
     def test_early_result_never_executes_during_pause(self, monkeypatch, resume):
-        from freefall.winapp import client as win
+        from freedive.winapp import client as win
         c = win.FreefallWindowsClient(win.AppSettings(mode="dry-run", voice_captions=False), Mock())
         c._connected = True
         c._emit = AsyncMock()

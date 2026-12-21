@@ -9,8 +9,8 @@ from pathlib import Path
 from io import BytesIO
 from PIL import Image, ImageDraw, ImageFont
 import websockets
-from freefall.server.session import HEADER
-from freefall.commands import parse_line
+from freedive.server.session import HEADER
+from freedive.commands import parse_line
 
 def frame(seq, selected, marked):
     im=Image.new("RGB",(960,540),"#22262c")
@@ -42,8 +42,8 @@ async def voice_input(ws):
     os.environ["HF_HUB_OFFLINE"] = "1"
     from unittest.mock import Mock, patch
     from voice_e2e_test import read_pcm, synthesize_wav
-    from freefall.video import Editor
-    from freefall.winapp import client as win
+    from freedive.video import Editor
+    from freedive.winapp import client as win
     path = Path("runs/video-voice/visual-task.wav")
     synthesize_wav(TASK, path)
     pcm, rate = read_pcm(path)

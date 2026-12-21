@@ -7,9 +7,14 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from freefall.desktop_tasks import DesktopTask, parse_desktop_task
-from freefall.winapp.handoff import deliver, DeliveryError
-from freefall.winapp.secrets import AppSettings
+from freedive.desktop_tasks import DesktopTask, parse_desktop_task
+from freedive.winapp.handoff import deliver, DeliveryError
+from freedive.winapp.secrets import AppSettings
+
+
+@pytest.fixture(autouse=True)
+def isolate_desktop_journal(monkeypatch, tmp_path):
+    monkeypatch.setattr('freedive.winapp.journal.app_data_dir', lambda: tmp_path)
 
 
 @pytest.mark.parametrize(("text", "app", "prompt", "submit"), [
@@ -188,15 +193,15 @@ def test_draft_only_and_launch_only():
 def test_uncertain_delivery_never_retries(monkeypatch):
     c = Composer()
     c.submit = Mock()
-    monkeypatch.setattr("freefall.winapp.handoff.time.sleep", lambda _: None)
+    monkeypatch.setattr("freedive.winapp.handoff.time.sleep", lambda _: None)
     with pytest.raises(DeliveryError, match="未确认"):
         run_delivery(DesktopTask("chatgpt", "hello", True), c)
     c.submit.assert_called_once()
 
 
 def test_voice_transcript_roundtrip_bypasses_planner(monkeypatch):
-    from freefall.config import Config
-    from freefall.server.session import Session
+    from freedive.config import Config
+    from freedive.server.session import Session
 
     async def scenario():
         s = Session(Config())
@@ -222,13 +227,13 @@ def test_voice_transcript_roundtrip_bypasses_planner(monkeypatch):
     ("guide", True, False, True, False), ("dry-run", True, False, True, False),
 ])
 def test_real_client_dispatch(monkeypatch, mode, consent, voice, approved, delivers):
-    from freefall.winapp import client
+    from freedive.winapp import client
 
     dispatch = Mock(return_value="已提交给 ChatGPT")
     monkeypatch.setattr(client, "handoff", dispatch)
     monkeypatch.setattr(client, "get_cursor_pos", lambda: (0, 0))
     cb = Mock()
-    c = client.FreefallWindowsClient(AppSettings(mode=mode, allow_drive=consent), cb)
+    c = client.FreefallWindowsClient(AppSettings(mode=mode, allow_drive=consent, confirmations=True), cb)
     c._connected = True
     c._emit = AsyncMock()
     cb.on_confirm_request.side_effect = lambda key, *_: c.send_confirm_reply(key, approved)
@@ -256,7 +261,7 @@ def test_real_client_dispatch(monkeypatch, mode, consent, voice, approved, deliv
 
 
 def test_long_task_retained_in_history(tmp_path):
-    from freefall.winapp.journal import RunJournal
+    from freedive.winapp.journal import RunJournal
     journal = RunJournal(tmp_path / "history.jsonl")
     task = "让 DeepSeek " + "测试" * 900
     journal.append(task, status="preview")
@@ -279,7 +284,7 @@ def test_stop_after_first_batch():
 ])
 def test_native_composer_guards(monkeypatch, name, aria, readonly, allowed):
     import win32gui
-    from freefall.winapp.handoff import WindowsComposer
+    from freedive.winapp.handoff import WindowsComposer
     monkeypatch.setattr(win32gui, "GetForegroundWindow", lambda: 7)
     field = SimpleNamespace(HasKeyboardFocus=True, IsOffscreen=False, IsPassword=False, IsEnabled=True,
         ControlTypeName="EditControl", Name=name, AutomationId="", HelpText="", AriaProperties=aria,
@@ -293,7 +298,7 @@ def test_native_composer_guards(monkeypatch, name, aria, readonly, allowed):
 
 
 def test_whisper_cuda_fallback_cached(monkeypatch):
-    from freefall.audio import stt
+    from freedive.audio import stt
     monkeypatch.setattr(stt, "_WHISPER_MODELS", {})
     load = Mock(side_effect=lambda name, device: device)
     monkeypatch.setattr(stt, "_load_whisper", load)
@@ -313,7 +318,7 @@ def test_whisper_cuda_fallback_cached(monkeypatch):
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows desktop controls")
 def test_control_panel_recovery_and_destination(monkeypatch):
     from PySide6.QtWidgets import QApplication
-    from freefall.winapp.ui import MainPopover
+    from freedive.winapp.ui import MainPopover
     app = QApplication.instance() or QApplication([])
     panel = MainPopover(AppSettings(mode="dry-run"))
     panel.restore_desktop("填入 ChatGPT：写周报")
@@ -330,8 +335,8 @@ def test_control_panel_recovery_and_destination(monkeypatch):
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows native client")
 @pytest.mark.parametrize("cancelled", [True, False])
 def test_legacy_brain_never_gets_desktop_audio(monkeypatch, cancelled):
-    from freefall.audio.stt import FasterWhisperTranscription
-    from freefall.winapp.client import FreefallWindowsClient
+    from freedive.audio.stt import FasterWhisperTranscription
+    from freedive.winapp.client import FreefallWindowsClient
 
     c = FreefallWindowsClient(AppSettings(mode="dry-run"), Mock())
     c._connected = True
@@ -363,7 +368,7 @@ def test_legacy_brain_never_gets_desktop_audio(monkeypatch, cancelled):
 
 
 def test_changed_handler_rejected(monkeypatch):
-    from freefall.winapp import handoff
+    from freedive.winapp import handoff
     monkeypatch.setattr(handoff, "_association", lambda scheme, kind: "another.package!App")
     assert not handoff.registered("chatgpt")
     assert not handoff.registered("antigravity")

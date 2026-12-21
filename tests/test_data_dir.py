@@ -11,7 +11,7 @@ def set_access(path, permissions):
         path.chmod(permissions)
         return
     import win32security as sec
-    from freefall.win_acl import protect
+    from freedive.win_acl import protect
     protect(path)
     acl = sec.GetNamedSecurityInfo(str(path), 1, sec.DACL_SECURITY_INFORMATION).GetSecurityDescriptorDacl()
     # Users / Everyone get the group / world access in the Unix fixture.
@@ -22,12 +22,12 @@ def set_access(path, permissions):
 
 def private(path):
     if WINDOWS:
-        from freefall.win_acl import trusted
+        from freedive.win_acl import trusted
         return trusted(path, private=True)
     return mode(path) == 0o700
 
-from freefall.server import socket_path
-from freefall.tasks import TaskStore
+from freedive.server import socket_path
+from freedive.tasks import TaskStore
 
 
 def mode(path):
@@ -65,7 +65,7 @@ def test_brain_still_refuses_a_dir_others_could_write(home, unsafe):
     with pytest.raises(PermissionError):
         socket_path(8765)
     if WINDOWS:
-        from freefall.win_acl import trusted
+        from freedive.win_acl import trusted
         assert not trusted(home / ".freefall")
     else:
         assert mode(home / ".freefall") == unsafe

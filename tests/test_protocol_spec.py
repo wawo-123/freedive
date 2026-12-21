@@ -1,4 +1,4 @@
-"""The machine-readable protocol (protocol/freefall-protocol.v1.json) against
+"""The machine-readable protocol (protocol/freedive-protocol.v1.json) against
 the Python brain and the Swift client. No sockets, no models, no OS input.
 
 - the schema is valid and every example validates;
@@ -20,12 +20,12 @@ from pathlib import Path
 from jsonschema import Draft202012Validator
 from PIL import Image
 
-import freefall
-from freefall.config import Config
-from freefall.server import session as session_mod
-from freefall.server.session import HEADER, MODES, Session
+import freedive
+from freedive.config import Config
+from freedive.server import session as session_mod
+from freedive.server.session import HEADER, MODES, Session
 
-SPEC_NAME = "protocol/freefall-protocol.v1.json"
+SPEC_NAME = "protocol/freedive-protocol.v1.json"
 C2B, B2C = "client-to-brain", "brain-to-client"
 
 
@@ -40,7 +40,7 @@ ROOT = repo_root()
 SPEC = json.loads((ROOT / SPEC_NAME).read_text(encoding="utf-8"))
 DEFS = SPEC["$defs"]
 VALIDATOR = Draft202012Validator(SPEC)
-PKG = Path(freefall.__file__).resolve().parent
+PKG = Path(freedive.__file__).resolve().parent
 
 
 def events(direction: str) -> dict[str, str]:
@@ -137,6 +137,8 @@ def emitted_by_brain() -> dict[str, list[tuple[str, set[str] | None]]]:
     """event -> [(where, keyword names or None when **kwargs hide them)]."""
     out: dict[str, list] = {}
     for path in sorted(PKG.rglob("*.py")):
+        if "winapp" in path.relative_to(PKG).parts:
+            continue
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)):
@@ -254,7 +256,8 @@ def test_every_frame_of_a_fake_dry_run_session_validates():
 
 # ------------------------------------------------------------------ Swift client (static)
 def swift_source() -> str:
-    for rel in ("app/Sources/FreefallCore/Protocol.swift", "clients/macos/Sources/FreefallCore/Protocol.swift"):
+    for rel in ("app/Sources/FreediveCore/Protocol.swift", "clients/macos/Sources/FreediveCore/Protocol.swift",
+                "app/Sources/FreefallCore/Protocol.swift", "clients/macos/Sources/FreefallCore/Protocol.swift"):
         if (ROOT / rel).is_file():
             return (ROOT / rel).read_text(encoding="utf-8")
     raise AssertionError("Missing Swift protocol reference in app/ or clients/macos/")

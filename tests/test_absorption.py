@@ -9,13 +9,13 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from PIL import Image
 
-from freefall.audio.utterance_guard import filler_only, pending_utterance
-from freefall.capture import ocr_win
-from freefall.capture.ocr_win import OCRBox, OCRFrameCache
-from freefall.live.agent import LiveAgent
-from freefall.live.base import LiveEvent
-from freefall.winapp.app_index import AppIndex, AppMatch
-from freefall.winapp.journal import TaskSnapshots, resume_checkpoint, resume_context
+from freedive.audio.utterance_guard import filler_only, pending_utterance
+from freedive.capture import ocr_win
+from freedive.capture.ocr_win import OCRBox, OCRFrameCache
+from freedive.live.agent import LiveAgent
+from freedive.live.base import LiveEvent
+from freedive.winapp.app_index import AppIndex, AppMatch
+from freedive.winapp.journal import TaskSnapshots, resume_checkpoint, resume_context
 
 
 @pytest.mark.parametrize("text", ["嗯", "啊。", "呃", "", "咳咳", "  哦 "])
@@ -87,11 +87,11 @@ def test_app_index_exact_alias_and_similar(tmp_path):
 
 
 def test_win_open_never_launches_similar_match(monkeypatch):
-    from freefall.act import win_open
+    from freedive.act import win_open
 
     match = AppMatch("Notepad", r"C:\fake\Notepad.lnk", 0.8, 0.0, "similar")
     fake = SimpleNamespace(resolve=lambda name: match)
-    monkeypatch.setattr("freefall.winapp.app_index.get_app_index", lambda: fake)
+    monkeypatch.setattr("freedive.winapp.app_index.get_app_index", lambda: fake)
     monkeypatch.setattr(win_open.shutil, "which", lambda name: None)
     monkeypatch.setattr(win_open, "_find_app_path_registry", lambda name: None)
     monkeypatch.setattr(win_open.sys, "platform", "win32")
@@ -136,7 +136,7 @@ def test_ocr_missing_engine_is_not_an_error(monkeypatch):
 
 
 def _client():
-    from freefall.winapp import client as win
+    from freedive.winapp import client as win
     c = win.FreefallWindowsClient(win.AppSettings(mode="drive", allow_drive=True), Mock())
     c._connected = c._hf_active = True
     c._emit = AsyncMock()
@@ -173,8 +173,8 @@ def test_followup_cleared_when_hands_free_stops():
 
 
 def test_session_receives_task_context_and_adds_planner_hint():
-    from freefall.config import Config
-    from freefall.server.session import Session
+    from freedive.config import Config
+    from freedive.server.session import Session
 
     async def run():
         s = Session(Config())
@@ -222,7 +222,7 @@ def test_live_barge_in_stops_remaining_acting_lines():
 
 
 def test_desktop_continue_uses_original_request(tmp_path):
-    from freefall.winapp import client as win
+    from freedive.winapp import client as win
     c = win.FreefallWindowsClient(win.AppSettings(mode="drive", allow_drive=True), Mock())
     c._snapshots = TaskSnapshots(tmp_path / "last.json")
     c._snapshots.save(task="把任务交给 ChatGPT，写一首短诗", mode="drive", app="ChatGPT")
@@ -238,7 +238,7 @@ def test_desktop_continue_uses_original_request(tmp_path):
 
 
 def test_voice_flow_waits_then_sends_joined_command(tmp_path):
-    from freefall.winapp import client as win
+    from freedive.winapp import client as win
 
     c = win.FreefallWindowsClient(win.AppSettings(mode="drive", allow_drive=True), Mock())
     c._snapshots = TaskSnapshots(tmp_path / "last.json")
@@ -364,8 +364,8 @@ def test_stop_or_window_change_drops_incomplete_phrase(client):
 
 
 def test_resume_audio_reaches_brain_and_preserves_old_steps(client):
-    from freefall.config import Config
-    from freefall.server.session import Session
+    from freedive.config import Config
+    from freedive.server.session import Session
     title = "打开记事本"
     client._snapshots.save(task=title, mode="drive", steps=["已定位目标窗口"], status="stopped")
     s = Session(Config())
@@ -446,7 +446,7 @@ def test_ocr_duplicate_stale_and_engine_isolation(client):
 def test_live_interruption_via_realtime_socket():
     from websockets.asyncio.client import connect
     from websockets.asyncio.server import serve
-    from freefall.live.openai import OpenAIRealtimeBackend
+    from freedive.live.openai import OpenAIRealtimeBackend
 
     async def run():
         started = asyncio.Event()
@@ -480,9 +480,9 @@ def test_live_interruption_via_realtime_socket():
 
 
 def test_followup_visible_after_recognizing(monkeypatch, client):
-    from freefall.winapp import ui
+    from freedive.winapp import ui
     from PySide6.QtWidgets import QApplication
-    from freefall.winapp.voice_input import Caption
+    from freedive.winapp.voice_input import Caption
     monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
     app = QApplication.instance() or QApplication([])
     bar = ui.FloatingDiveBar(ui.AppSettings())
@@ -502,7 +502,7 @@ def test_followup_visible_after_recognizing(monkeypatch, client):
 
 
 def test_ambiguous_app_name_stays_local(monkeypatch, client):
-    from freefall.act import win_open
+    from freedive.act import win_open
     monkeypatch.setattr(win_open, "resolve_target", lambda _: None)
     monkeypatch.setattr(win_open, "unresolved_hint", lambda _: "找到多个相近应用")
     speak(client, "打开测试应用")
@@ -511,8 +511,8 @@ def test_ambiguous_app_name_stays_local(monkeypatch, client):
 
 
 def test_navigation_waits_for_matching_frame_and_rechecks_focus(client):
-    from freefall.winapp.speech_view import SpeechWindow
-    from freefall import instant
+    from freedive.winapp.speech_view import SpeechWindow
+    from freedive import instant
     assert instant.navigation_names("点击设置按钮。")
     assert not instant.navigation_names("点击发送按钮")
     client._frame_seq = 2
@@ -534,7 +534,7 @@ def test_navigation_waits_for_matching_frame_and_rechecks_focus(client):
 
 
 def test_edit_followup_is_literal(client, monkeypatch):
-    from freefall.winapp import focused_edit
+    from freedive.winapp import focused_edit
     client._server_edit = True
     monkeypatch.setattr(focused_edit, "foreground", client._foreground)
     monkeypatch.setattr(focused_edit, "bind", Mock(return_value=object()))
@@ -549,7 +549,7 @@ def test_edit_followup_is_literal(client, monkeypatch):
 
 
 def test_edit_rejects_window_change_while_speaking(client, monkeypatch):
-    from freefall.winapp import focused_edit
+    from freedive.winapp import focused_edit
     client._server_edit = True
     monkeypatch.setattr(focused_edit, "foreground", lambda: 42)
     monkeypatch.setattr(focused_edit, "bind", Mock())
@@ -560,7 +560,7 @@ def test_edit_rejects_window_change_while_speaking(client, monkeypatch):
 
 
 def test_edit_timeout_has_no_fallback(client, monkeypatch):
-    from freefall.winapp import client as win
+    from freedive.winapp import client as win
     client._server_edit = True
     monkeypatch.setattr(win.focused_edit, "foreground", client._foreground)
     monkeypatch.setattr(win.focused_edit, "bind", Mock(side_effect=TimeoutError))
@@ -583,7 +583,7 @@ def test_edit_deadline_is_token_bound(client):
 
 
 def test_unsent_edit_clears_token(client):
-    from freefall.winapp.client import FreefallWindowsClient
+    from freedive.winapp.client import FreefallWindowsClient
     client._pending_edit = ("a", None, None, 0)
     client._ws = SimpleNamespace(send=AsyncMock(side_effect=ConnectionError))
     client._loop.run_until_complete(FreefallWindowsClient._emit(client, "input.text.append", edit_id="a", text="输入"))
@@ -591,7 +591,7 @@ def test_unsent_edit_clears_token(client):
 
 
 def test_voice_timings_only_stores_metrics(tmp_path):
-    from freefall.winapp.journal import VoiceTimings
+    from freedive.winapp.journal import VoiceTimings
     log = VoiceTimings(tmp_path / "timings.log")
     log.append("decode 211 ms")
     log.append("用户正文 100 ms")

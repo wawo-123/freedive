@@ -3,14 +3,14 @@ import sys
 
 from PIL import Image
 
-from freefall.capture.gate import ChangeGate, downscale, encode_jpeg, fit_size
-from freefall.capture.ring import FrameRing
-from freefall.commands import parse_line
-from freefall.decide.fake import FakeDecider
-from freefall.safety.gate import SafetyGate
-from freefall.safety.killswitch import KillSwitch
-from freefall.tasks import TaskStore
-from freefall.types import Frame
+from freedive.capture.gate import ChangeGate, downscale, encode_jpeg, fit_size
+from freedive.capture.ring import FrameRing
+from freedive.commands import parse_line
+from freedive.decide.fake import FakeDecider
+from freedive.safety.gate import SafetyGate
+from freedive.safety.killswitch import KillSwitch
+from freedive.tasks import TaskStore
+from freedive.types import Frame
 
 
 def run(coro):
@@ -142,14 +142,14 @@ def test_task_store(tmp_path):
 
 
 def test_run_logs_are_owner_only(tmp_path):
-    from freefall.clock import SessionClock
-    from freefall.telemetry import Telemetry, read_run
+    from freedive.clock import SessionClock
+    from freedive.telemetry import Telemetry, read_run
 
     t = Telemetry(tmp_path / "runs", SessionClock())
     t.event("x", text="typed secret")
     t.close()
     if sys.platform == "win32":
-        from freefall.win_acl import trusted
+        from freedive.win_acl import trusted
         assert trusted(tmp_path / "runs", private=True)
         assert trusted(t.path, private=True)
     else:

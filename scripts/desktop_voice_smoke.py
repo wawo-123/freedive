@@ -15,10 +15,10 @@ os.environ["OMP_NUM_THREADS"] = "4"
 from websockets.asyncio.client import connect
 from websockets.asyncio.server import serve
 
-from freefall.config import Config
-from freefall.server import Hub
-from freefall.winapp.client import FreefallWindowsClient
-from freefall.winapp.secrets import AppSettings
+from freedive.config import Config
+from freedive.server import Hub
+from freedive.winapp.client import FreefallWindowsClient
+from freedive.winapp.secrets import AppSettings
 from voice_e2e_test import read_pcm, synthesize_wav
 
 CASES = [

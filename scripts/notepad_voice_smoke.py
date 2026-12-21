@@ -11,8 +11,8 @@ from pathlib import Path
 os.environ["HF_HUB_OFFLINE"] = "1"
 
 from voice_e2e_test import read_pcm, synthesize_wav
-from freefall.audio.notepad import interpret
-from freefall.audio.stt import FasterWhisperTranscription
+from freedive.audio.notepad import interpret
+from freedive.audio.stt import FasterWhisperTranscription
 
 CASES = (
     "当前这个记事本删出去就可以，然后撤回上面的记事。",

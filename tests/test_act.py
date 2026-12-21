@@ -2,16 +2,16 @@ import asyncio
 
 import pytest
 
-from freefall.act.events import HeldState, plan_events, release_all
-from freefall.act.executor import Executor
-from freefall.act.interrupt import ESC_KEYCODE, UserInputMonitor
-from freefall.act.keys import KEY_CODES, MODIFIER_FLAGS, parse_combo
-from freefall.act.mapping import Mapping
-from freefall.act.quartz import DryRunBackend
-from freefall.clock import SessionClock
-from freefall.commands import parse_line
-from freefall.safety.killswitch import KillSwitch
-from freefall.types import DisplayGeometry, Frame
+from freedive.act.events import HeldState, plan_events, release_all
+from freedive.act.executor import Executor
+from freedive.act.interrupt import ESC_KEYCODE, UserInputMonitor
+from freedive.act.keys import KEY_CODES, MODIFIER_FLAGS, parse_combo
+from freedive.act.mapping import Mapping
+from freedive.act.quartz import DryRunBackend
+from freedive.clock import SessionClock
+from freedive.commands import parse_line
+from freedive.safety.killswitch import KillSwitch
+from freedive.types import DisplayGeometry, Frame
 
 RETINA = Mapping(shot_w=1280, shot_h=831, origin_x=0, origin_y=0, width_pt=1512, height_pt=982)
 
@@ -35,7 +35,7 @@ def test_failed_chord_releases_only_posted_keys():
 
 def test_layout_key_up_uses_original_code():
     from types import SimpleNamespace
-    from freefall.act.quartz import QuartzBackend
+    from freedive.act.quartz import QuartzBackend
 
     backend = QuartzBackend.__new__(QuartzBackend)
     backend.source = None
@@ -53,7 +53,7 @@ def test_layout_key_up_uses_original_code():
 
 
 def test_parse_combo_plus_and_safety():
-    from freefall.safety.gate import SafetyGate
+    from freedive.safety.gate import SafetyGate
 
     assert parse_combo("+") is None
     assert parse_combo("plus") == ["+"]
@@ -70,7 +70,7 @@ def test_layout_shifted_and_option_punctuation():
 
     import pytest
 
-    from freefall.act.quartz import QuartzBackend
+    from freedive.act.quartz import QuartzBackend
 
     shift = MODIFIER_FLAGS["shift"]
     option = MODIFIER_FLAGS["option"]

@@ -4,8 +4,8 @@ import json
 import os
 from pathlib import Path
 
-from freefall.audio.stt import FasterWhisperTranscription
-from freefall.video import operations, routine_request
+from freedive.audio.stt import FasterWhisperTranscription
+from freedive.video import operations, routine_request
 from voice_e2e_test import read_pcm, synthesize_wav
 
 CASES = ["回到开头", "再往后三帧", "在这里切一刀", "先回到开头，再往后三帧，然后分割",

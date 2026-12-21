@@ -1,7 +1,7 @@
 import pytest
 
-from freefall import config
-from freefall.cli import main
+from freedive import config
+from freedive.cli import main
 
 
 def test_optional_default_config_files_may_be_absent(monkeypatch, tmp_path):
@@ -11,7 +11,7 @@ def test_optional_default_config_files_may_be_absent(monkeypatch, tmp_path):
 
 @pytest.mark.parametrize("kind", ["missing", "directory", "malformed"])
 def test_doctor_reports_explicit_config_errors_before_checking_permissions(kind, tmp_path, monkeypatch, capsys):
-    path = tmp_path / "freefall.toml"
+    path = tmp_path / "freedive.toml"
     if kind == "directory":
         path.mkdir()
     elif kind == "malformed":
@@ -20,7 +20,7 @@ def test_doctor_reports_explicit_config_errors_before_checking_permissions(kind,
     def unexpected_permission_check():
         pytest.fail("an invalid explicit config must stop before permission checks")
 
-    monkeypatch.setattr("freefall.cli._perm_checks", unexpected_permission_check)
+    monkeypatch.setattr("freedive.cli._perm_checks", unexpected_permission_check)
     assert main(["doctor", "--config", str(path)]) == 2
     captured = capsys.readouterr()
     assert str(path) in captured.err

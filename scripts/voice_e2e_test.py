@@ -8,10 +8,10 @@ import time
 import wave
 from pathlib import Path
 
-from freefall.audio.stt import WindowsSpeechTranscription
-from freefall.winapp.brain_proc import BrainProcessManager
-from freefall.winapp.client import ClientCallbacks, FreefallWindowsClient
-from freefall.winapp.secrets import AppSettings
+from freedive.audio.stt import WindowsSpeechTranscription
+from freedive.winapp.brain_proc import BrainProcessManager
+from freedive.winapp.client import ClientCallbacks, FreefallWindowsClient
+from freedive.winapp.secrets import AppSettings
 
 ROOT = Path(__file__).resolve().parent.parent
 VOICE_DIR = ROOT / "test_voices"

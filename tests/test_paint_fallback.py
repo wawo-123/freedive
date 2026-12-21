@@ -9,11 +9,11 @@ import httpx
 import pytest
 from PIL import Image
 
-from freefall.painter import paint_win, refgen, studio
-from freefall.painter.spec import parse_paint_request
-from freefall.winapp import secrets
-from freefall.winapp.client import FreefallWindowsClient
-from freefall.winapp.secrets import AppSettings
+from freedive.painter import paint_win, refgen, studio
+from freedive.painter.spec import parse_paint_request
+from freedive.winapp import secrets
+from freedive.winapp.client import FreefallWindowsClient
+from freedive.winapp.secrets import AppSettings
 
 
 def _png():
@@ -264,7 +264,7 @@ def test_fallback_notice_and_backup_route_reach_client_feedback(monkeypatch, iso
 
 def test_settings_fallback_roundtrip_legacy_defaults_and_mask(monkeypatch, isolated):
     monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
-    from freefall.winapp import ui
+    from freedive.winapp import ui
     app = ui.QApplication.instance() or ui.QApplication([])
     (isolated / "settings.json").write_text('{"provider":"openai:artist"}', encoding="utf-8")
     old = secrets.load_settings()
@@ -339,7 +339,7 @@ def test_partial_design_reports_only_complete_rows(monkeypatch):
 
 def test_compact_bar_keeps_input_stop_and_feedback(monkeypatch):
     monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
-    from freefall.winapp import ui
+    from freedive.winapp import ui
     app = ui.QApplication.instance() or ui.QApplication([])
     bar = ui.FloatingDiveBar(AppSettings(compact_bar=True))
     try:

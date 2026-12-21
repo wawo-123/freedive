@@ -64,7 +64,7 @@ def test_migration_rehearsal(tmp_path):
         text = path.read_text(encoding="utf-8")
         assert old in text
         path.write_text(text.replace(old, new), encoding="utf-8")
-    assert (tmp_path / "clients/macos/Sources/FreefallCore/Protocol.swift").is_file()
+    assert (tmp_path / "clients/macos/Sources/FreediveCore/Protocol.swift").is_file()
     for path in tmp_path.rglob("*.py"):
         text = path.read_text(encoding="utf-8")
         assert "app/build" not in text and "app/scripts/" not in text

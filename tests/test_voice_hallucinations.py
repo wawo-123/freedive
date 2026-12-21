@@ -5,8 +5,8 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-from freefall.audio.speech_guard import is_broadcast_hallucination, speech_issue
-from freefall.audio.stt import _filter_whisper_text
+from freedive.audio.speech_guard import is_broadcast_hallucination, speech_issue
+from freedive.audio.stt import _filter_whisper_text
 
 
 OUTROS = (
@@ -38,7 +38,7 @@ def test_ordinary_requests_and_literal_payloads_are_not_rejected(text):
 
 
 def test_whisper_rejects_outro_after_a_normal_segment():
-    from freefall.audio import stt
+    from freedive.audio import stt
     engine = stt.FasterWhisperTranscription()
     seg = lambda text: SimpleNamespace(text=text, no_speech_prob=.01, avg_logprob=-.2)
     model = Mock()
@@ -54,8 +54,8 @@ def test_whisper_rejects_outro_after_a_normal_segment():
 @pytest.mark.parametrize("words", (["欢迎订阅我的频道！"], ["打开。", "欢迎订阅我的频道！"],
                                    ["输入。", "欢迎订阅我的频道！"]))
 def test_voice_paths_cannot_emit_or_append_hallucination(words):
-    from freefall.winapp import client as win
-    from freefall.winapp.journal import TaskSnapshots
+    from freedive.winapp import client as win
+    from freedive.winapp.journal import TaskSnapshots
     from pathlib import Path
     import tempfile
     with tempfile.TemporaryDirectory() as d:
@@ -88,7 +88,7 @@ def test_voice_paths_cannot_emit_or_append_hallucination(words):
 
 @pytest.mark.skipif(__import__("sys").platform != "win32", reason="Windows client")
 def test_preview_never_offers_hallucination_as_planned_input():
-    from freefall.winapp import client as win
+    from freedive.winapp import client as win
     c = win.FreefallWindowsClient(win.AppSettings(mode="drive", allow_drive=True), Mock())
     c._connected = c._recording_voice = True
     c._whisper = SimpleNamespace(preview=AsyncMock(return_value="欢迎订阅我的频道！"),
@@ -102,8 +102,8 @@ def test_preview_never_offers_hallucination_as_planned_input():
 
 
 def test_brain_speech_guard_rejects_outro_before_dispatch():
-    from freefall.config import Config
-    from freefall.server.session import Session
+    from freedive.config import Config
+    from freedive.server.session import Session
     async def run():
         s = Session(Config())
         s.emit = AsyncMock()
@@ -126,7 +126,7 @@ def test_brain_speech_guard_rejects_outro_before_dispatch():
     ("打开纪栓器。", "打开计算器。"),
 ])
 def test_spoken_app_name_repair_is_narrow_and_keeps_math_body(heard, expected):
-    from freefall.audio.voice_commands import repair_spoken_command
+    from freedive.audio.voice_commands import repair_spoken_command
     assert repair_spoken_command(heard) == expected
     assert _filter_whisper_text(heard) == expected
     assert repair_spoken_command(expected) == expected
@@ -139,14 +139,14 @@ def test_spoken_app_name_repair_is_narrow_and_keeps_math_body(heard, expected):
     "帮我打开记事本，记下：打开击断器。", "给视频加字幕打开击断器",
 ))
 def test_spoken_app_name_repair_never_changes_ordinary_names_or_literals(text):
-    from freefall.audio.voice_commands import repair_spoken_command
+    from freedive.audio.voice_commands import repair_spoken_command
     assert repair_spoken_command(text) == text
     assert _filter_whisper_text(text) == text
 
 
 @pytest.mark.skipif(__import__("sys").platform != "win32", reason="Windows launcher")
 def test_misheard_calculator_uses_local_batch_without_model():
-    from freefall import instant
+    from freedive import instant
     for text in ("打开击断器，计算38×6-3。", "打开计算器，计算38×6-3。"):
         intent = instant.match(text)
         assert intent is not None and intent.kind == "batch"

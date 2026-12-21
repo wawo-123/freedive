@@ -7,9 +7,9 @@ from unittest.mock import Mock
 
 import pytest
 
-from freefall.winapp import brain_proc
-from freefall.winapp.journal import RunJournal, _newest_lines
-from freefall.winapp.secrets import AppSettings
+from freedive.winapp import brain_proc
+from freedive.winapp.journal import RunJournal, _newest_lines
+from freedive.winapp.secrets import AppSettings
 
 
 def test_tail_reads_only_recent_valid_records(tmp_path):
@@ -87,7 +87,7 @@ def test_early_exit_and_log_tail(manager, monkeypatch):
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows desktop")
 def test_paused_client_restart_and_shutdown(monkeypatch):
-    from freefall.winapp import client
+    from freedive.winapp import client
 
     monkeypatch.setattr(client, "WindowsBackend", Mock)
     monkeypatch.setattr(client, "ensure_dpi_aware", lambda: None)
@@ -123,7 +123,7 @@ def test_paused_client_restart_and_shutdown(monkeypatch):
 def test_second_launch_activates_existing_instance(tmp_path):
     from PySide6.QtCore import QEventLoop, QTimer
     from PySide6.QtWidgets import QApplication
-    from freefall.winapp.instance import DesktopInstance
+    from freedive.winapp.instance import DesktopInstance
 
     app = QApplication.instance() or QApplication([])
     first, second = DesktopInstance(tmp_path), DesktopInstance(tmp_path)
@@ -148,7 +148,7 @@ def test_second_launch_activates_existing_instance(tmp_path):
     ("drive", True, "unknown"), ("dry-run", True, "background"),
 ])
 def test_remote_mode_cannot_enable_input(mode, consent, requested):
-    from freefall.winapp.client import FreefallWindowsClient
+    from freedive.winapp.client import FreefallWindowsClient
 
     client = FreefallWindowsClient(AppSettings(mode=mode, allow_drive=consent), Mock())
     client._backend = Mock()
@@ -165,8 +165,8 @@ def test_remote_mode_cannot_enable_input(mode, consent, requested):
 
 
 def test_interrupt_stops_drag_and_rest_of_batch():
-    from freefall.types import Frame
-    from freefall.winapp.client import FreefallWindowsClient
+    from freedive.types import Frame
+    from freedive.winapp.client import FreefallWindowsClient
     from unittest.mock import AsyncMock
 
     client = FreefallWindowsClient(AppSettings(mode="drive", allow_drive=True), Mock())
@@ -196,8 +196,8 @@ def test_interrupt_stops_drag_and_rest_of_batch():
 
 
 def test_held_modifier_checked_in_execution_order():
-    from freefall.safety.gate import SafetyGate
-    from freefall.commands import parse_line
+    from freedive.safety.gate import SafetyGate
+    from freedive.commands import parse_line
 
     async def run():
         gate = SafetyGate(mode="off")
@@ -212,12 +212,12 @@ def test_held_modifier_checked_in_execution_order():
 
 
 def test_failed_recording_closes_stream_and_resets_state(monkeypatch):
-    from freefall.winapp.client import FreefallWindowsClient
+    from freedive.winapp.client import FreefallWindowsClient
 
     stream = Mock()
     stream.start.side_effect = OSError("no device")
     stream.stop.side_effect = OSError("not started")
-    monkeypatch.setattr("freefall.winapp.echo.PlaybackReference", Mock())
+    monkeypatch.setattr("freedive.winapp.echo.PlaybackReference", Mock())
     monkeypatch.setitem(sys.modules, "sounddevice", Mock(RawInputStream=Mock(return_value=stream),
                                                          query_devices=Mock(return_value={"name": "test mic"})))
     client = FreefallWindowsClient(AppSettings(), Mock())
@@ -232,7 +232,7 @@ def test_failed_recording_closes_stream_and_resets_state(monkeypatch):
 
 
 def test_zero_audio_does_not_send_or_write_recording(tmp_path, monkeypatch):
-    from freefall.winapp.client import FreefallWindowsClient
+    from freedive.winapp.client import FreefallWindowsClient
 
     monkeypatch.setenv("APPDATA", str(tmp_path))
     client = FreefallWindowsClient(AppSettings(), Mock())
@@ -310,8 +310,8 @@ def test_only_this_session_is_shown_even_after_remote_switch(manager, tmp_path, 
 
 
 def test_plan_log_never_persists_free_text(tmp_path):
-    from freefall.clock import SessionClock
-    from freefall.telemetry import PlanLog, read_run
+    from freedive.clock import SessionClock
+    from freedive.telemetry import PlanLog, read_run
 
     log = PlanLog(tmp_path, "demo", SessionClock())
     path = log.path
@@ -328,12 +328,12 @@ def test_plan_log_never_persists_free_text(tmp_path):
 
 
 def test_plan_log_io_failure_does_not_interrupt_task(tmp_path, monkeypatch):
-    from freefall.clock import SessionClock
-    from freefall.telemetry import PlanLog
+    from freedive.clock import SessionClock
+    from freedive.telemetry import PlanLog
 
     failed = Mock()
     failed.event.side_effect = failed.close.side_effect = OSError("full")
-    monkeypatch.setattr("freefall.telemetry.Telemetry", Mock(return_value=failed))
+    monkeypatch.setattr("freedive.telemetry.Telemetry", Mock(return_value=failed))
     log = PlanLog(tmp_path, "demo", SessionClock())
     log.event("turn_done", turn=1, commands=2)
     log.event("turn_done", turn=2, commands=2)
@@ -345,10 +345,10 @@ def test_plan_log_io_failure_does_not_interrupt_task(tmp_path, monkeypatch):
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows permissions")
 def test_plan_log_acl_failure_does_not_write_unprotected_text(tmp_path, monkeypatch):
     import pywintypes
-    from freefall.clock import SessionClock
-    from freefall.telemetry import PlanLog
+    from freedive.clock import SessionClock
+    from freedive.telemetry import PlanLog
 
-    monkeypatch.setattr("freefall.win_acl.protect", Mock(side_effect=pywintypes.error(5, "ACL", "denied")))
+    monkeypatch.setattr("freedive.win_acl.protect", Mock(side_effect=pywintypes.error(5, "ACL", "denied")))
     log = PlanLog(tmp_path, "denied", SessionClock())
     log.event("turn_done", turn=1, commands=2)
     log.close()
@@ -364,10 +364,10 @@ def test_desktop_entrypoint_wires_client_and_hooks(tmp_path):
 import asyncio
 from unittest.mock import Mock
 from PySide6.QtCore import QTimer
-from freefall.config import Config
-from freefall.server import Hub
-from freefall.winapp import main as desktop
-from freefall.winapp.secrets import AppSettings
+from freedive.config import Config
+from freedive.server import Hub
+from freedive.winapp import main as desktop
+from freedive.winapp.secrets import AppSettings
 from websockets.asyncio.server import serve
 
 hooks = Mock()

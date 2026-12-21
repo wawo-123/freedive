@@ -6,9 +6,9 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from freefall import bench_live
-from freefall.commands import Command, parse_all
-from freefall.config import Config
+from freedive import bench_live
+from freedive.commands import Command, parse_all
+from freedive.config import Config
 
 
 class StubProcess:
@@ -116,10 +116,10 @@ def test_calibration_requires_fixture_readback_even_after_zero_exit(monkeypatch,
 
 @pytest.mark.parametrize("override", [False, True])
 def test_bench_picks_bundled_native_client_or_override(monkeypatch, tmp_path, override):
-    from freefall.cli import build_parser
+    from freedive.cli import build_parser
 
     root = tmp_path / "repo"
-    monkeypatch.setattr(bench_live, "__file__", str(root / "src/freefall/bench_live.py"))
+    monkeypatch.setattr(bench_live, "__file__", str(root / "src/freedive/bench_live.py"))
     build = root / "app/build"
     build.mkdir(parents=True)
     (build / "FixtureApp.app").mkdir()

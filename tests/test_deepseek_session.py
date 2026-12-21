@@ -5,9 +5,9 @@ from unittest.mock import Mock
 
 import pytest
 
-from freefall.desktop_tasks import DesktopTask
-from freefall.winapp import handoff
-from freefall.winapp.deepseek_session import identify
+from freedive.desktop_tasks import DesktopTask
+from freedive.winapp import handoff
+from freedive.winapp.deepseek_session import identify
 
 
 def button(name, action=None, enabled=True):

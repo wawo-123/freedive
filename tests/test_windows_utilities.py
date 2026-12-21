@@ -8,15 +8,15 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-from freefall import instant
-from freefall.audio.speech_guard import speech_issue
-from freefall.audio.stt import _filter_whisper_text
-from freefall.audio.utterance_guard import app_pause
-from freefall.brain.guard import RunGuard, simple_window_task
-from freefall.commands import parse_line
-from freefall.config import Config
-from freefall.server.session import Session
-from freefall.types import Frame
+from freedive import instant
+from freedive.audio.speech_guard import speech_issue
+from freedive.audio.stt import _filter_whisper_text
+from freedive.audio.utterance_guard import app_pause
+from freedive.brain.guard import RunGuard, simple_window_task
+from freedive.commands import parse_line
+from freedive.config import Config
+from freedive.server.session import Session
+from freedive.types import Frame
 
 windows = pytest.mark.skipif(sys.platform != "win32", reason="Windows client")
 
@@ -77,7 +77,7 @@ def test_scoped_shortcuts_only(text):
 
 @windows
 def test_alias_requires_recent_foreground_search():
-    from freefall.winapp import utilities as u
+    from freedive.winapp import utilities as u
     recent = u.Search(u.Window(11, 12, 13), "SDR", time.monotonic())
     assert u.spoken("feelEverson帮我搜索一下fpga。", None, 0) == ("Everything帮我搜索一下fpga", "")
     assert u.spoken("输入关闭Erison。", recent, 11) == ("输入关闭Erison。", "")
@@ -91,7 +91,7 @@ def test_alias_requires_recent_foreground_search():
 @windows
 @pytest.mark.parametrize("change", ["cancel", "pid", "edit", "term", "reorder", "payload"])
 def test_search_stale_or_mismatched_never_writes(change, monkeypatch):
-    from freefall.winapp import utilities as u
+    from freedive.winapp import utilities as u
     original = u.Window(1, 2, 3)
     foreground = Mock(return_value=original)
     send = Mock()
@@ -121,7 +121,7 @@ def test_search_stale_or_mismatched_never_writes(change, monkeypatch):
 @windows
 def test_close_checks_focus_again_after_confirmation(monkeypatch):
     import win32gui
-    from freefall.winapp import utilities as u
+    from freedive.winapp import utilities as u
     foreground = Mock(return_value=u.Window(10, 11, 12))
     monkeypatch.setattr(u, "foreground", foreground)
     post = Mock()
@@ -136,7 +136,7 @@ def test_close_checks_focus_again_after_confirmation(monkeypatch):
 @windows
 @pytest.mark.parametrize("text", ["停", "别点了", "先停一下", "停下", "取消"])
 def test_busy_stop_only(text):
-    from freefall.winapp import client as win
+    from freedive.winapp import client as win
     c = win.FreefallWindowsClient(win.AppSettings(mode="drive", allow_drive=True), Mock())
     c._connected = c._busy = c._hf_active = True
     c._local_engine = lambda: SimpleNamespace(device="cuda", last_ms=50, transcribe=AsyncMock(return_value=text))
@@ -151,7 +151,7 @@ def test_busy_stop_only(text):
 
 @windows
 def test_ambiguous_operator_visible_in_hands_free():
-    from freefall.winapp import client as win
+    from freedive.winapp import client as win
     c = win.FreefallWindowsClient(win.AppSettings(mode="drive", allow_drive=True), Mock())
     c._connected = c._hf_active = True
     text = "再计算一下86简直3。"
@@ -169,8 +169,8 @@ def test_ambiguous_operator_visible_in_hands_free():
 @windows
 @pytest.mark.parametrize("mode,fail_at", [("drive", 1), ("drive", 5), ("dry-run", 0), ("guide", 0)])
 def test_session_failure_never_continues_to_say(mode, fail_at):
-    from freefall.winapp import client as win
-    from freefall.winapp import utilities as u
+    from freedive.winapp import client as win
+    from freedive.winapp import utilities as u
     from unittest.mock import patch
 
     async def run():
@@ -218,8 +218,8 @@ def test_session_failure_never_continues_to_say(mode, fail_at):
 @windows
 @pytest.mark.parametrize("prefix, length", [("打开计算器。", 18), ("停止", 11), ("计算28乘5", 11)])
 def test_hands_free_comma_after_launch(prefix, length, monkeypatch):
-    from freefall.winapp import client as win
-    from freefall.winapp.voice_input import BLOCK, FRAME_BYTES
+    from freedive.winapp import client as win
+    from freedive.winapp.voice_input import BLOCK, FRAME_BYTES
     c = win.FreefallWindowsClient(win.AppSettings(mode="drive", allow_drive=True), Mock())
     c._connected = True
     stream = Mock()
@@ -238,3 +238,45 @@ def test_hands_free_comma_after_launch(prefix, length, monkeypatch):
         c._finish_voice.assert_called_once()
     finally:
         c._loop.close()
+
+
+@windows
+def test_calc_native_buttons_wait_and_submit_once(monkeypatch):
+    from freedive.winapp import utilities as u
+    from uiautomation import uiautomation as auto
+    client, pattern = Mock(), Mock()
+    client.CreatePropertyCondition.side_effect = lambda _, name: name
+    root = client.ElementFromHandle.return_value
+    root.FindFirst.side_effect = [None] + [SimpleNamespace(CurrentIsEnabled=True, CurrentIsOffscreen=False)] * 6
+    monkeypatch.setattr(auto._AutomationClient, 'instance', lambda: SimpleNamespace(IUIAutomation=client))
+    control = Mock()
+    control.GetInvokePattern.return_value = pattern
+    monkeypatch.setattr(auto.Control, 'CreateControlFromElement', lambda _: control)
+    win = u.Window(1, 2)
+    monkeypatch.setattr(u, 'foreground', lambda _: win)
+    monkeypatch.setattr(u, '_calculator_result', lambda *_: ('verified', 190))
+    steps = u.Steps(instant.match('打开计算器，计算一下38×5。'), None, lambda: True)
+    posted = []
+    for line in steps.intent.lines[:-1]:
+        steps.execute(line, lambda check: posted.append(line))
+    assert posted == ['press escape']
+    assert [c.args[1] for c in root.FindFirst.call_args_list] == [
+        'num0Button', 'num0Button', 'num3Button', 'num8Button', 'multiplyButton', 'num5Button', 'equalButton']
+    assert pattern.Invoke.call_count == 5 and steps.calc.value == 190
+
+
+@windows
+@pytest.mark.parametrize('lost_focus', [True, False])
+def test_calc_never_replays_button(monkeypatch, lost_focus):
+    from freedive.winapp import utilities as u
+    from uiautomation import uiautomation as auto
+    client, control = Mock(), Mock()
+    client.ElementFromHandle.return_value.FindFirst.return_value.CurrentIsOffscreen = False
+    monkeypatch.setattr(auto._AutomationClient, 'instance', lambda: SimpleNamespace(IUIAutomation=client))
+    monkeypatch.setattr(auto.Control, 'CreateControlFromElement', lambda _: control)
+    invoke = control.GetInvokePattern.return_value.Invoke
+    invoke.side_effect = RuntimeError('unknown outcome')
+    check = Mock(side_effect=[None, u.Unverified('focus') if lost_focus else None])
+    with pytest.raises(RuntimeError, match='focus' if lost_focus else 'unknown outcome'):
+        u._calculator_buttons(u.Window(1, 2), '=', check)
+    assert invoke.call_count == (0 if lost_focus else 1)

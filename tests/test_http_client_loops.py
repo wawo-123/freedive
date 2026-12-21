@@ -9,7 +9,7 @@ import asyncio
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from freefall.providers._http import _origin, aclose_all, client, post_json, sse_json
+from freedive.providers._http import _origin, aclose_all, client, post_json, sse_json
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -94,3 +94,16 @@ def test_pooled_client_is_not_reused_across_event_loops():
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_voice_warmup_reuses_client_without_upload():
+    from freedive.providers._http import warm_voice_client
+    async def check():
+        url = 'https://voice.invalid/test'
+        await warm_voice_client(url)
+        first = client(url)
+        await warm_voice_client(url)
+        assert client(url) is first
+        await aclose_all()
+        assert first.is_closed
+    asyncio.run(check())

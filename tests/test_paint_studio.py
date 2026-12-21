@@ -10,13 +10,13 @@ import httpx
 import pytest
 from PIL import Image, ImageDraw
 
-from freefall import instant
-from freefall.commands import Command, parse_line
-from freefall.painter import decompose, geometry, paint_win, refgen, studio
-from freefall.painter.spec import parse_paint_request
-from freefall.winapp import secrets
-from freefall.winapp.client import FreefallWindowsClient
-from freefall.winapp.secrets import AppSettings
+from freedive import instant
+from freedive.commands import Command, parse_line
+from freedive.painter import decompose, geometry, paint_win, refgen, studio
+from freedive.painter.spec import parse_paint_request
+from freedive.winapp import secrets
+from freedive.winapp.client import FreefallWindowsClient
+from freedive.winapp.secrets import AppSettings
 
 
 ROWS = [
@@ -28,6 +28,7 @@ ROWS = [
 
 @pytest.fixture(autouse=True)
 def isolated(monkeypatch, tmp_path):
+    monkeypatch.setattr('freedive.winapp.journal.app_data_dir', lambda: tmp_path)
     monkeypatch.setattr(secrets, 'app_data_dir', lambda: tmp_path)
     monkeypatch.setattr(refgen, 'app_data_dir', lambda: tmp_path)
     monkeypatch.setattr(studio, 'load_secrets', lambda: {})
@@ -175,7 +176,7 @@ def test_local_reference_no_model_or_upload(tmp_path):
     req = parse_paint_request('style:sketch:' + str(path))
     plan = asyncio.run(engine.prepare(req))
     assert plan.strokes and asyncio.run(engine.review(req, img, live=True)) == {}
-    assert engine.credits.summary() == "本地图片 · Freefall 拆笔 · 预览未复核"
+    assert engine.credits.summary() == "本地图片 · Freedive 拆笔 · 预览未复核"
     path.unlink()
     with pytest.raises(FileNotFoundError):
         asyncio.run(engine.prepare(req))
@@ -344,7 +345,7 @@ def test_mocked_bicycle_drag_continuity(monkeypatch):
 
 def test_art_settings_roundtrip_and_legacy_defaults(monkeypatch, tmp_path):
     monkeypatch.setenv('QT_QPA_PLATFORM','offscreen')
-    from freefall.winapp import ui
+    from freedive.winapp import ui
     app = ui.QApplication.instance() or ui.QApplication([])
     monkeypatch.setattr(ui, 'load_secrets', lambda:{})
     saved = Mock()
@@ -363,8 +364,7 @@ def test_art_settings_roundtrip_and_legacy_defaults(monkeypatch, tmp_path):
     assert dialog.findChild(ui.QTabWidget).tabText(1) == '绘画'
     dialog._paint_mode.setCurrentIndex(dialog._paint_mode.findData('direct'))
     assert settings.paint_rounds == 3 and settings.paint_timeout_s == 120
-    dialog._astra.click()
-    assert dialog._paint_provider.text() == 'openai:codex/gpt-6.3-astra'
+    assert not hasattr(dialog, '_astra')
     dialog._paint_rounds.setValue(5)
     dialog._paint_timeout.setValue(165)
     dialog._paint_provider.setText('openai:colors')
@@ -387,7 +387,7 @@ def test_art_settings_roundtrip_and_legacy_defaults(monkeypatch, tmp_path):
 
 def test_preview_tab_resizes_and_reloads_without_opening_paint(monkeypatch, tmp_path):
     monkeypatch.setenv('QT_QPA_PLATFORM','offscreen')
-    from freefall.winapp import ui
+    from freedive.winapp import ui
     app = ui.QApplication.instance() or ui.QApplication([])
     panel = ui.MainPopover(AppSettings())
     tabs = panel.findChild(ui.QTabWidget)
@@ -469,19 +469,21 @@ def test_palette_and_limits_preserve_geometry():
 def test_revision_renders_each_version_and_updates_source_ids(monkeypatch, tmp_path, client):
     added = extra_lines(12)
     edit = dict(action='edit', remove=[1], replace=[[2, ROWS[0]]], add=added)
-    fake = artist(monkeypatch, dict(route='strokes', strokes=ROWS), edit,
+    fake = artist(monkeypatch, dict(delegate='art', route='strokes', brief='复杂插画'),
+                  dict(route='strokes', strokes=ROWS), edit,
                   dict(action='edit', remove=[3]), dict(action='accept'))
     fake.read_timeout = 60
     client.settings.paint_provider = 'openai:illustrator'
     result = issue(client, 'dry-run')
     assert result['ok'] and fake.read_timeout == 120
     assert client.settings.provider == 'openai:artist'
-    assert studio.get_provider.call_args.args[0] == 'openai:illustrator'
-    assert fake.calls[1][0]['source'][1] == [2, *ROWS[1]]
-    assert fake.calls[2][0]['source'][0] == [1, *ROWS[0]]
-    assert fake.calls[2][0]['source'][2] == [3, *added[0]]
-    assert fake.calls[3][0]['allowed_actions'] == ['accept', 'reject']
-    assert len({call[1][0].jpeg for call in fake.calls[1:]}) == 3
+    assert studio.get_provider.call_args_list[0].args[0] == 'openai:artist'
+    assert studio.get_provider.call_args_list[1].args[0] == 'openai:illustrator'
+    assert fake.calls[2][0]['source'][1] == [2, *ROWS[1]]
+    assert fake.calls[3][0]['source'][0] == [1, *ROWS[0]]
+    assert fake.calls[3][0]['source'][2] == [3, *added[0]]
+    assert fake.calls[4][0]['allowed_actions'] == ['accept', 'reject']
+    assert len({call[1][0].jpeg for call in fake.calls[2:]}) == 3
     versions = client.cb.on_paint_preview.call_args_list
     assert [v.args[2] for v in versions] == [True, False, False]
     assert versions[-1].args[1] == (tmp_path / 'last_painting_plan.png').read_bytes()
@@ -545,8 +547,8 @@ def test_no_vision_skips_edits_and_cancellation_between_rounds(monkeypatch):
 
 def test_version_selector_keeps_only_current_painting(monkeypatch):
     monkeypatch.setenv('QT_QPA_PLATFORM','offscreen')
-    from freefall.winapp import ui
-    from freefall.winapp.main import _Bridge
+    from freedive.winapp import ui
+    from freedive.winapp.main import _Bridge
     app = ui.QApplication.instance() or ui.QApplication([])
     panel = ui.MainPopover(AppSettings())
     bridge = _Bridge()
@@ -572,8 +574,8 @@ def test_version_selector_keeps_only_current_painting(monkeypatch):
 
 def test_only_paint_extends_wire_and_task_budget():
     from unittest.mock import AsyncMock
-    from freefall.server.dispatch import WireSink
-    from freefall.painter import PAINT_TIMEOUT_S
+    from freedive.server.dispatch import WireSink
+    from freedive.painter import PAINT_TIMEOUT_S
     async def exercise():
         frame = SimpleNamespace(seq=1)
         session = SimpleNamespace(mode='dry-run', clock=Mock(), local=False, validate_mode=Mock(),
@@ -647,13 +649,13 @@ def test_paint_lead_does_not_swallow_followup_commands(sentence):
 def test_rose_voice_to_paint_round_trip(client, monkeypatch, tmp_path):
     """Replay the transcript from the stopped run, including its ASR homophone."""
     from unittest.mock import AsyncMock
-    from freefall.config import Config
-    from freefall.server.session import HEADER, Session
-    from freefall.winapp import focused_edit
+    from freedive.config import Config
+    from freedive.server.session import HEADER, Session
+    from freedive.winapp import focused_edit
 
     phrase = "打开画板，画一朵粉白相见的玫瑰"
     planner = Mock(side_effect=AssertionError("unexpected general desktop planner"))
-    monkeypatch.setattr("freefall.server.session.get_provider", planner)
+    monkeypatch.setattr("freedive.server.session.get_provider", planner)
     monkeypatch.setattr(focused_edit, "foreground", lambda: 0)
     painter = Mock()
     painter.return_value.execute_plan.return_value = (True, "done")
@@ -739,7 +741,7 @@ def test_stalled_paint_stops_late_input_and_keeps_preview(client, tmp_path, monk
 
     painter.execute_plan.side_effect = blocked
     monkeypatch.setattr(paint_win, "Win11PaintExecutor", lambda backend: painter)
-    monkeypatch.setattr("freefall.winapp.client.PAINT_STALL_S", 0.15)
+    monkeypatch.setattr("freedive.winapp.client.PAINT_STALL_S", 0.15)
     artist(monkeypatch, dict(route="strokes", strokes=ROWS), dict(ok=True))
 
     async def run():
@@ -773,7 +775,7 @@ def test_completed_strokes_extend_deadline(client, monkeypatch):
 
     painter.execute_plan.side_effect = drawing
     monkeypatch.setattr(paint_win, "Win11PaintExecutor", lambda backend: painter)
-    monkeypatch.setattr("freefall.winapp.client.PAINT_STALL_S", 0.25)
+    monkeypatch.setattr("freedive.winapp.client.PAINT_STALL_S", 0.25)
     artist(monkeypatch, dict(route="strokes", strokes=ROWS), dict(ok=True))
     assert issue(client)["ok"] and not client.paint_progress
     progress = [c.args[1] for c in client.cb.on_log.call_args_list if "已落笔" in c.args[1]]
@@ -849,14 +851,14 @@ def test_save_prompt_not_a_followup(phrase):
 def test_rabbit_resume_through_voice_session_and_paint(client, monkeypatch, tmp_path):
     """Replay the two transcripts of Dec 19. Only the third attempt has a clear canvas."""
     from unittest.mock import AsyncMock
-    from freefall.config import Config
-    from freefall.server.session import HEADER, Session
-    from freefall.winapp import focused_edit
+    from freedive.config import Config
+    from freedive.server.session import HEADER, Session
+    from freedive.winapp import focused_edit
 
     first = "打开画图软件,画一只可爱的小兔子。"
     followup = "我已经保证好了,你接着继续吧。"
     planner = Mock(side_effect=AssertionError("unexpected desktop planner"))
-    monkeypatch.setattr("freefall.server.session.get_provider", planner)
+    monkeypatch.setattr("freedive.server.session.get_provider", planner)
     monkeypatch.setattr(focused_edit, "foreground", lambda: 0)
     model = artist(monkeypatch, dict(route="strokes", strokes=ROWS), dict(action="accept"))
     painter = Mock()
@@ -989,8 +991,8 @@ def test_never_resume_partially_drawn_or_incremental_work(client, monkeypatch, p
 
 
 def test_server_drops_paint_context_on_stop_expiry_or_another_task(monkeypatch):
-    from freefall.server.session import Session
-    from freefall.config import Config
+    from freedive.server.session import Session
+    from freedive.config import Config
     async def run():
         sent = []
         async def emit(msg):
@@ -1015,14 +1017,14 @@ def test_server_drops_paint_context_on_stop_expiry_or_another_task(monkeypatch):
     asyncio.run(run())
 
 def test_preview_displays_credits_after_reload_and_version_switch(client, tmp_path, monkeypatch):
-    from freefall.winapp import ui
+    from freedive.winapp import ui
     app = ui.QApplication.instance() or ui.QApplication([])
     client.settings.provider = "openai:auto/gpt-6.1-terra"
     client.settings.paint_provider = "openai:codex/gpt-6.3-astra"
-    artist(monkeypatch, dict(route="strokes", strokes=ROWS), dict(action="accept"))
+    artist(monkeypatch, dict(delegate="art", route="strokes", brief="动物插画"), dict(route="strokes", strokes=ROWS), dict(action="accept"))
     assert issue(client, "dry-run", "可爱的小兔子")["ok"]
     stages = [c.args[1] for c in client.cb.on_log.call_args_list if c.args[0] == "progress"]
-    assert stages and all(m.count("gpt-6.3-astra") == 1 and "terra" not in m for m in stages)
+    assert stages and any("gpt-6.3-astra" in m for m in stages) and any("gpt-6.1-terra" in m for m in stages)
     panel = ui.MainPopover(AppSettings())
     panel._paint_preview.refresh()
     expected = "设计 gpt-6.3-astra · 自由运笔"
@@ -1040,8 +1042,8 @@ def test_preview_displays_credits_after_reload_and_version_switch(client, tmp_pa
 
 @pytest.mark.parametrize("success", [True, False])
 def test_diagram_source_uses_diagram_model_or_local_template(monkeypatch, success):
-    from freefall.painter import diagram_win
-    cfg = AppSettings(provider="openai:auto/gpt-6.1-terra", paint_provider="openai:artist")
+    from freedive.painter import diagram_win
+    cfg = AppSettings(provider="openai:auto/gpt-6.1-terra", paint_provider="openai:artist", base_url="http://127.0.0.1:9999/v1")
     monkeypatch.setattr(diagram_win, "load_settings", lambda: cfg)
     monkeypatch.setattr(diagram_win, "load_secrets", lambda: {})
     content = {"type": "output_text", "text": json.dumps({"nodes": [{}, {}]})}
@@ -1081,3 +1083,183 @@ def test_local_paint_check_retries_only_confirmed_blank(monkeypatch, captures, s
     painter.watch_canvas = False
     painter.execute_plan(plan, already_ready=True)
     painter.capture_artwork.assert_not_called()
+
+
+def test_main_model_handles_simple_shape_without_calling_art_model(monkeypatch):
+    circle = [["ellipse", "#202020", 8, 500, 500, 300, 300]]
+    fake = artist(monkeypatch, dict(delegate="main", simple=True, route="strokes", brief="简单正圆", strokes=circle))
+    cfg = AppSettings(provider="openai:auto/gpt-6.1-terra", paint_provider="openai:auto/gpt-6.3-astra")
+    engine = studio.Studio(cfg, print)
+    plan = asyncio.run(engine.prepare(parse_paint_request("一个最简单的圆"), save_reference=False))
+    assert len(plan.strokes) == 1 and not engine.preview_issue
+    assert engine.credits.designer == "gpt-6.1-terra"
+    assert len(fake.calls) == 1
+    assert studio.get_provider.call_count == 1
+    assert studio.get_provider.call_args.args[0] == "openai:auto/gpt-6.1-terra"
+
+
+
+@pytest.mark.parametrize('case', ['success', 'lost_focus', 'wrong_value', 'cancelled'])
+def test_paint_color_commits_only_in_verified_hex_field(monkeypatch, case):
+    import sys
+    from contextlib import nullcontext
+
+    painter = paint_win.Win11PaintExecutor(Mock())
+    painter._paint_handle = 11
+    painter._ctrl = paint_win.PaintControls((0, 0, 700, 700), (20, 40))
+    painter._is_paint = lambda w: True
+    painter._click = Mock()
+    auto = SimpleNamespace(UIAutomationInitializerInThread=nullcontext, ControlFromHandle=lambda handle: Mock())
+    monkeypatch.setitem(sys.modules, 'uiautomation', auto)
+    monkeypatch.setitem(sys.modules, 'win32gui', SimpleNamespace(GetForegroundWindow=lambda: 11))
+    field = Mock(HasKeyboardFocus=True)
+    field.Exists.return_value = False
+    value = field.GetValuePattern.return_value
+
+    def write(text, waitTime):
+        value.Value = '#000000' if case == 'wrong_value' else text
+        field.HasKeyboardFocus = case != 'lost_focus'
+        painter._cancelled = lambda: case == 'cancelled'
+
+    value.SetValue.side_effect = write
+    lookup = Mock(return_value=field)
+    monkeypatch.setattr(paint_win.paint_uia, 'find', lookup)
+    if case == 'success':
+        painter.set_color((245, 128, 176))
+        assert value.Value == '#F580B0'
+        assert [(c.args[0].kind, c.args[0].key) for c in painter._be.post.call_args_list] == [
+            ('key_down', 'return'), ('key_up', 'return')]
+    else:
+        with pytest.raises(InterruptedError if case == 'cancelled' else RuntimeError):
+            painter.set_color((245, 128, 176))
+        painter._be.post.assert_not_called()
+    assert lookup.call_count == 1 and lookup.call_args.kwargs == {'automation_id': 'HexTextBox'}
+
+
+@pytest.mark.parametrize('phrase', ['再把这个人物给它上个色。', '给这张漫画上色', '帮我给它涂个颜色', '上色', '给刚才的线稿填色'])
+def test_color_existing_intent(phrase):
+    from freedive import instant
+    from freedive.painter.spec import parse_paint_request
+    intent = instant.match(phrase)
+    assert intent.kind == 'paint' and intent.text == 'colorize:current'
+    req = parse_paint_request(intent.text)
+    assert not req.fresh_canvas and not req.use_layers and req.paint_mode == 'colorize'
+
+
+@pytest.mark.parametrize('phrase', ['不要上色', '怎么给人物上色？', '画一个上色的兔子', '给表格上色', '输入上色'])
+def test_color_does_not_override_other_tasks(phrase):
+    from freedive import instant
+    intent = instant.match(phrase)
+    assert not intent or intent.text != 'colorize:current'
+
+
+def test_color_followup_session(client, monkeypatch):
+    from freedive.config import Config
+    from freedive.server.session import Session
+    from freedive import instant
+    painter = Mock()
+    painter.return_value.colorize_current.return_value = 1
+    monkeypatch.setattr(paint_win, 'Win11PaintExecutor', painter)
+    async def route():
+        session = Session(Config(provider='unit', decider='local'), ws=SimpleNamespace(send=asyncio.Queue().put))
+        try:
+            await session.create(dict(modes=['drive'], mode='drive', drive_consent=True, confirmations=False))
+            session.start_instant = Mock()
+            await session.start('再把这个人物给它上个色。')
+            return session.start_instant.call_args.args[1]
+        finally:
+            await session.close()
+    intent = asyncio.run(route())
+    assert intent == instant.Intent('paint', text='colorize:current')
+    assert issue(client, 'dry-run', intent.text)['ok']
+    painter.assert_not_called()
+    assert issue(client, 'drive', intent.text)['ok']
+    painter.return_value.colorize_current.assert_called_once()
+    painter.return_value.execute_plan.assert_not_called()
+
+
+def test_color_regions_ignore_open_background_and_already_colored():
+    from PIL import ImageDraw
+    im = Image.new('RGB', (200, 120), 'white')
+    draw = ImageDraw.Draw(im)
+    draw.ellipse((15, 15, 95, 95), outline='black', width=4)
+    draw.rectangle((115, 15, 175, 95), fill='blue', outline='black')
+    assert len(paint_win._color_regions(im)) == 1
+    draw.line((55, 0, 55, 30), fill='white', width=2)
+    assert paint_win._color_regions(im) == []
+
+
+def test_failed_color_never_repeats_click():
+    from PIL import ImageDraw
+    im = Image.new('RGB', (120, 120), 'white')
+    ImageDraw.Draw(im).ellipse((15, 15, 95, 95), outline='black', width=4)
+    painter = paint_win.Win11PaintExecutor(Mock())
+    painter._ctrl = paint_win.PaintControls((0, 0, 120, 120), (20, 40))
+    painter._click, painter.select_brush, painter.set_color = Mock(), Mock(), Mock()
+    with pytest.raises(RuntimeError, match='未重复点击'):
+        painter._fill_regions(paint_win._color_regions(im), lambda: im)
+    painter._click.assert_called_once()
+
+
+@pytest.mark.parametrize('phrase, rgb', [
+    ('把眼睛换成 呃，蓝色。', (0, 102, 255)),
+    ('你把眼睛填充为蓝色。', (0, 102, 255)),
+    ('把眼睛那个弄成蓝色。', (0, 102, 255)),
+    ('把眼睛填充为蓝色。', (0, 102, 255)),
+    ('嗯，把眼睛换成这个黑色。', (0, 0, 0)),
+])
+def test_local_eye_edit(client, monkeypatch, phrase, rgb):
+    from freedive import instant
+    from freedive.painter.spec import parse_paint_request
+    intent = instant.match(phrase)
+    assert intent.kind == 'paint'
+    req = parse_paint_request(intent.text)
+    assert req.eye_rgb == rgb and not req.fresh_canvas and not req.use_layers
+    painter = Mock()
+    painter.return_value.colorize_current.return_value = 2
+    monkeypatch.setattr(paint_win, 'Win11PaintExecutor', painter)
+    assert issue(client, 'dry-run', intent.text)['ok']
+    painter.assert_not_called()
+    assert issue(client, 'drive', intent.text)['ok']
+    fill = painter.return_value.colorize_current
+    fill.assert_called_once()
+    assert fill.call_args.kwargs['eye_rgb'] == rgb
+    painter.return_value.execute_plan.assert_not_called()
+
+
+@pytest.mark.parametrize('phrase', ['不要把眼睛改成蓝色', '输入把眼睛改成蓝色', '把这只眼睛改成蓝色'])
+def test_no_unintended_pair_edit(phrase):
+    from freedive import instant
+    intent = instant.match(phrase)
+    assert not intent or not intent.text.startswith('colorize:eyes:')
+
+
+def test_eyes_require_one_closed_pair():
+    from PIL import ImageDraw
+    im = Image.new('RGB', (220, 220), 'white')
+    draw = ImageDraw.Draw(im)
+    draw.ellipse((10, 10, 210, 210), outline='black', width=4)
+    draw.ellipse((65, 75, 85, 105), outline='black', width=3)
+    with pytest.raises(ValueError):
+        paint_win._eye_seeds(im)
+    draw.ellipse((135, 75, 155, 105), outline='black', width=3)
+    seeds = [(75, 90), (145, 90)]
+    assert paint_win._eye_seeds(im) == seeds
+    both = Image.new('RGB', (440, 220))
+    both.paste(im)
+    both.paste(im, (220, 0))
+    with pytest.raises(ValueError):
+        paint_win._eye_seeds(both)
+    draw.line((145, 70, 145, 85), fill='white', width=3)
+    with pytest.raises(ValueError):
+        paint_win._eye_seeds(im)
+    draw.ellipse((135, 75, 155, 105), outline='black', width=3)
+    rgb = (0, 102, 255)
+    painter = paint_win.Win11PaintExecutor(Mock())
+    painter._ctrl = paint_win.PaintControls((0, 0, 220, 220), (20, 40))
+    painter.select_brush, painter.set_color = Mock(), Mock()
+    painter._click = Mock(side_effect=lambda x, y: ImageDraw.floodfill(im, (x, y), rgb))
+    painter._fill_regions(seeds, lambda: im, eye_rgb=rgb)
+    painter.set_color.assert_called_once_with(rgb)
+    assert [call.args for call in painter._click.call_args_list] == seeds
+    assert paint_win._eye_seeds(im) == seeds
