@@ -45,6 +45,7 @@ from .journal import RunRecord
 from .overlay import exclude_from_capture
 from .i18n import effort_label, norm_lang, status_label, tr
 from .secrets import KEY_ENV_NAMES, AppSettings, load_secrets, save_secrets
+from .tts import OPENAI_TTS_VOICES, WindowsSpeaker, list_sapi_voices
 from .vocab import TARGET_PRESETS, VocabEntry, load_vocab, save_vocab, upsert_entry
 
 DARK_QSS = """
@@ -406,6 +407,50 @@ class SettingsDialog(QDialog):
         stt_note.setWordWrap(True)
         stt_note.setStyleSheet("color: #94a3b8; font-size: 11px;")
         voice.addRow(stt_note)
+
+        # Voice output (TTS) engine, voice selector, speech rate & live preview
+        self._tts_provider = QComboBox()
+        self._tts_provider.addItem(tr(self._lang, "tts_engine_sapi5"), "sapi5")
+        self._tts_provider.addItem(tr(self._lang, "tts_engine_openai"), "openai")
+        cur_tp = str(getattr(settings, "tts_provider", "sapi5") or "sapi5").strip().lower()
+        tp_idx = self._tts_provider.findData(cur_tp)
+        self._tts_provider.setCurrentIndex(tp_idx if tp_idx >= 0 else 0)
+
+        self._sapi_voices = list_sapi_voices()
+        self._tts_voice = QComboBox()
+        self._tts_voice.setEditable(True)
+        if self._tts_voice.lineEdit() is not None:
+            self._tts_voice.lineEdit().setPlaceholderText(tr(self._lang, "tts_voice_ph"))
+        self._populate_tts_voices(cur_tp, str(getattr(settings, "tts_voice", "") or ""))
+        self._tts_provider.currentIndexChanged.connect(self._on_tts_provider_changed)
+
+        self._tts_rate = QSpinBox()
+        self._tts_rate.setRange(-5, 5)
+        self._tts_rate.setValue(int(getattr(settings, "tts_rate", 0) or 0))
+        self._tts_test_btn = QPushButton(tr(self._lang, "tts_test_btn"))
+        self._tts_test_btn.setAutoDefault(False)
+        self._tts_test_btn.clicked.connect(self._preview_tts)
+        tts_rate_row = QHBoxLayout()
+        tts_rate_row.addWidget(self._tts_rate)
+        tts_rate_row.addWidget(self._tts_test_btn)
+        tts_rate_row.addStretch(1)
+
+        self._tts_model = QLineEdit(str(getattr(settings, "tts_model", "tts-1") or "tts-1"))
+        self._tts_model.setPlaceholderText("tts-1 / tts-1-hd / gpt-4o-mini-tts")
+        self._tts_base_url = QLineEdit(str(getattr(settings, "tts_base_url", "") or ""))
+        self._tts_base_url.setPlaceholderText(tr(self._lang, "tts_url_ph"))
+        self._sync_tts_cloud_fields()
+
+        tts_hint = QLabel(tr(self._lang, "tts_voice_hint"))
+        tts_hint.setWordWrap(True)
+        tts_hint.setStyleSheet("color: #94a3b8; font-size: 11px;")
+        voice.addRow(tr(self._lang, "tts_engine_label"), self._tts_provider)
+        voice.addRow(tr(self._lang, "tts_voice_label"), self._tts_voice)
+        voice.addRow(tr(self._lang, "tts_rate_label"), tts_rate_row)
+        voice.addRow(tr(self._lang, "tts_model_label"), self._tts_model)
+        voice.addRow(tr(self._lang, "tts_url_label"), self._tts_base_url)
+        voice.addRow(tts_hint)
+
         self._captions = QCheckBox("在屏幕上显示音量、实时字幕和最终识别结果")
         self._captions.setChecked(settings.voice_captions)
         voice.addRow(self._captions)
@@ -985,6 +1030,10 @@ class SettingsDialog(QDialog):
             self._vocab_rec_status.setText(tr(self._lang, "vocab_rec_status_ok", text=text))
 
     def done(self, result: int) -> None:
+        prev = getattr(self, "_preview_speaker", None)
+        if prev is not None:
+            prev.close()
+            self._preview_speaker = None
         self._vocab_timer.stop()
         if self._vocab_recording:
             self._vocab_recording = False
@@ -996,6 +1045,60 @@ class SettingsDialog(QDialog):
                     pass
                 self._vocab_stream = None
         super().done(result)
+
+    def _populate_tts_voices(self, provider: str, selected: str = "") -> None:
+        self._tts_voice.blockSignals(True)
+        self._tts_voice.clear()
+        if provider == "openai":
+            for v in OPENAI_TTS_VOICES:
+                self._tts_voice.addItem(v, v)
+            self._tts_voice.setCurrentText(selected or "alloy")
+        else:
+            self._tts_voice.addItem(tr(self._lang, "tts_voice_default"), "")
+            for desc in self._sapi_voices:
+                self._tts_voice.addItem(desc, desc)
+            idx = self._tts_voice.findData(selected)
+            if idx >= 0:
+                self._tts_voice.setCurrentIndex(idx)
+            elif selected:
+                self._tts_voice.setCurrentText(selected)
+            else:
+                self._tts_voice.setCurrentIndex(0)
+        self._tts_voice.blockSignals(False)
+
+    def _sync_tts_cloud_fields(self) -> None:
+        is_cloud = str(self._tts_provider.currentData() or "sapi5") == "openai"
+        self._tts_model.setEnabled(is_cloud)
+        self._tts_base_url.setEnabled(is_cloud)
+
+    def _on_tts_provider_changed(self) -> None:
+        provider = str(self._tts_provider.currentData() or "sapi5")
+        self._populate_tts_voices(provider, "")
+        self._sync_tts_cloud_fields()
+
+    def _selected_tts_voice(self) -> str:
+        text = self._tts_voice.currentText().strip()
+        idx = self._tts_voice.currentIndex()
+        if idx >= 0 and self._tts_voice.itemText(idx) == text:
+            return str(self._tts_voice.itemData(idx) or "")
+        return text
+
+    def _preview_tts(self) -> None:
+        provider = str(self._tts_provider.currentData() or "sapi5")
+        voice = self._selected_tts_voice()
+        rate = self._tts_rate.value()
+        model = self._tts_model.text().strip() or "tts-1"
+        base_url = self._tts_base_url.text().strip() or self._base_url_edit.text().strip()
+        api_key = self._key_edits.get("OPENAI_API_KEY").text().strip() if "OPENAI_API_KEY" in self._key_edits else ""
+        sample = "Freedive voice preview is ready." if self._lang == "en" else "你好，这是 Freedive 语音播报试听。"
+        prev = getattr(self, "_preview_speaker", None)
+        if prev is not None:
+            prev.close()
+        self._preview_speaker = WindowsSpeaker(
+            enabled=True, provider=provider, voice=voice, rate=rate,
+            model=model, base_url=base_url, api_key=api_key,
+        )
+        self._preview_speaker.speak(sample)
 
     def _pick_everything_exe(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
@@ -1053,6 +1156,11 @@ class SettingsDialog(QDialog):
         settings.allow_drive = self._allow_drive.isChecked()
         settings.confirmations = self._confirmations.isChecked()
         settings.tts_enabled = self._tts.isChecked()
+        settings.tts_provider = str(self._tts_provider.currentData() or "sapi5")
+        settings.tts_voice = self._selected_tts_voice()
+        settings.tts_rate = self._tts_rate.value()
+        settings.tts_model = self._tts_model.text().strip() or "tts-1"
+        settings.tts_base_url = self._tts_base_url.text().strip().rstrip("/")
         settings.auto_start_brain = self._auto_brain.isChecked()
         if not settings.allow_drive and settings.mode == "drive":
             settings.mode = "dry-run"

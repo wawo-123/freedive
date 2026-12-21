@@ -156,6 +156,11 @@ class AppSettings:
     allow_drive: bool = False
     confirmations: bool = False
     tts_enabled: bool = True
+    tts_provider: str = "sapi5"  # sapi5 | openai
+    tts_voice: str = ""
+    tts_rate: int = 0  # -5 .. +5
+    tts_model: str = "tts-1"
+    tts_base_url: str = ""
     auto_start_brain: bool = True
     brain_host: str = "127.0.0.1"
     brain_port: int = 8765

@@ -207,8 +207,16 @@ def test_settings_and_popover_ui_offscreen_promo_and_search(monkeypatch):
     assert dlg._search_provider.currentData() == "explorer"
     assert dlg._everything_path.text() == r"C:\Tools\Everything.exe"
     dlg._search_provider.setCurrentIndex(dlg._search_provider.findData("local"))
+    dlg._tts_provider.setCurrentIndex(dlg._tts_provider.findData("openai"))
+    dlg._tts_voice.setCurrentText("nova")
+    dlg._tts_rate.setValue(2)
+    dlg._tts_model.setText("gpt-4o-mini-tts")
     updated = dlg.apply_to(AppSettings())
     assert updated.file_search_provider == "local"
+    assert updated.tts_provider == "openai"
+    assert updated.tts_voice == "nova"
+    assert updated.tts_rate == 2
+    assert updated.tts_model == "gpt-4o-mini-tts"
     dlg.close()
 
     pop = MainPopover(s)
@@ -220,3 +228,17 @@ def test_settings_and_popover_ui_offscreen_promo_and_search(monkeypatch):
     assert pop._answer_text.text() == "这是测试回复内容"
     assert not pop._answer_card.isHidden()
     pop.close()
+
+
+def test_tts_voice_enumeration_and_configure():
+    from freedive.winapp.tts import WindowsSpeaker, list_sapi_voices
+    voices = list_sapi_voices()
+    assert isinstance(voices, list)
+    sp = WindowsSpeaker(enabled=False, provider="sapi5", voice=voices[0] if voices else "", rate=99)
+    try:
+        assert sp.rate == 5
+        sp.configure(provider="openai", voice="shimmer", rate=-9, model="tts-1-hd", base_url="https://example.com/v1/")
+        assert sp.provider == "openai" and sp.voice_name == "shimmer" and sp.rate == -5
+        assert sp.model == "tts-1-hd" and sp.base_url == "https://example.com/v1"
+    finally:
+        sp.close()

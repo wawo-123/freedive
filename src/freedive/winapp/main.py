@@ -18,7 +18,7 @@ from .hotkey import WindowsGlobalHooks
 from .instance import DesktopInstance
 from .journal import RunJournal, VoiceTimings
 from .overlay import STATE_COLORS, CompanionOverlay, ConfirmPill
-from .secrets import app_data_dir, load_settings, save_settings
+from .secrets import app_data_dir, load_secrets, load_settings, save_settings
 from .tts import WindowsSpeaker
 from .ui import FloatingDiveBar, FreefallTray, MainPopover, SettingsDialog, VoiceCaption, app_icon
 
@@ -68,7 +68,16 @@ def main() -> None:
     os.environ["FREEDIVE_EVERYTHING_PATH"] = (settings.everything_path or "").strip()
     os.environ["FREEDIVE_FILE_SEARCH_ROOTS"] = (settings.file_search_roots or "").strip()
     brain = BrainProcessManager()
-    speaker = WindowsSpeaker(enabled=settings.tts_enabled)
+    _sec = load_secrets()
+    speaker = WindowsSpeaker(
+        enabled=settings.tts_enabled,
+        provider=settings.tts_provider,
+        voice=settings.tts_voice,
+        rate=settings.tts_rate,
+        model=settings.tts_model,
+        base_url=settings.tts_base_url or settings.base_url,
+        api_key=_sec.get("OPENAI_API_KEY", ""),
+    )
     journal = RunJournal()
     timings = VoiceTimings()
     overlay = CompanionOverlay()
@@ -217,7 +226,16 @@ def main() -> None:
             os.environ["FREEDIVE_FILE_SEARCH_PROVIDER"] = (settings.file_search_provider or "auto").strip().lower()
             os.environ["FREEDIVE_EVERYTHING_PATH"] = (settings.everything_path or "").strip()
             os.environ["FREEDIVE_FILE_SEARCH_ROOTS"] = (settings.file_search_roots or "").strip()
-            speaker.enabled = settings.tts_enabled
+            _sec = load_secrets()
+            speaker.configure(
+                enabled=settings.tts_enabled,
+                provider=settings.tts_provider,
+                voice=settings.tts_voice,
+                rate=settings.tts_rate,
+                model=settings.tts_model,
+                base_url=settings.tts_base_url or settings.base_url,
+                api_key=_sec.get("OPENAI_API_KEY", ""),
+            )
             apply_language(settings.language)
             popover.set_active_mode(settings.mode)
             popover.set_confirmations(settings.confirmations)
