@@ -34,7 +34,17 @@
 
 ## 实景演示与绘图展示 / Live Demos & Painting Showcase
 
-### 1. 实时屏幕理解与悬浮画圈指引 / Real-Time Screen Q&A & On-Screen Annotation
+### 1. 全流程一镜到底实景展示（语音操控全场景 · 3 分 55 秒有声原录） / Full End-to-End Voice Showcase (3m55s)
+
+> 一镜到底实测 Freedive 在 Windows 11 下的全链路语音体验：全双工实时语音问答、浏览器极速搜索与网页滚动、记事本建档与连续听写、Windows 计算器毫秒级精准计算与口语纠偏续算、DeepSeek Harness 跨应用任务转交，以及 Windows 画图一键绘形（下方为 10× 速览 GIF）。[下载/查看 3 分 55 秒 1080p 有声完整原片 MP4](docs/demos/full-showcase.mp4)
+>
+> **关于录屏看不到顶部悬浮框的说明**：为了防止 Freedive 自身截屏理解桌面时“拍到自己的悬浮框”或遮挡被操作窗口，Freedive 默认对顶部的悬浮指令条与实时字幕浮层启用了 Windows 原生防截屏保护（`SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)`），因此常规录屏软件（如 Bandicam / OBS 桌面捕获）**不会录到顶部的悬浮框**；用户实际在本机操作时，屏幕顶部会实时显示 Freedive 悬浮条、语音字幕、音量指示与核对回执（如确需录制带悬浮框的演示，可先设置环境变量 `FREEDIVE_ALLOW_CAPTURE=1` 再启动）。
+
+<p align="center">
+  <img src="docs/demos/full-showcase.gif" width="760" alt="Freedive 全流程一镜到底实景演示速览（10× 延时）">
+</p>
+
+### 2. 实时屏幕理解与悬浮画圈指引 / Real-Time Screen Q&A & On-Screen Annotation
 
 > 语音指令：「这个页面上有一个 8 秒后，帮我圈一下」—— Freedive 实时识别屏幕内容，在目标区域上方绘制悬浮高亮圆圈指引（支持鼠标穿透、不修改原窗口、自动消隐，实测 1.8 秒完成）。[下载/查看原画质 MP4](docs/demos/screen-annotation.mp4)
 
@@ -42,7 +52,7 @@
   <img src="docs/demos/screen-annotation.gif" width="760" alt="Freedive 实时屏幕问答与悬浮画圈标注实景演示">
 </p>
 
-### 2. 极速连续语音操控 · 记事本建档与连续听写 / Ultra-Fast Voice Automation & Continuous Dictation
+### 3. 极速连续语音操控 · 记事本建档与连续听写 / Ultra-Fast Voice Automation & Continuous Dictation
 
 > 语音指令：「打开记事本，记录一下明天我要去吃个烤鸡」—— **0.7 秒**完成打开记事本、聚焦编辑区与正文写入，随即自然续说「再加一行，我还要吃个烤鸭」实现连续多轮语音接续执行。[下载/查看原画质 MP4](docs/demos/voice-notepad.mp4)
 
@@ -50,7 +60,7 @@
   <img src="docs/demos/voice-notepad.gif" width="760" alt="Freedive 0.7 秒语音操控记事本与连续听写实景演示">
 </p>
 
-### 3. AI 绘图引擎 · Windows 画图实操「落日余晖下的长城」（实录延时） / Live Windows Paint · Great Wall at Sunset
+### 4. AI 绘图引擎 · Windows 画图实操「落日余晖下的长城」（实录延时） / Live Windows Paint · Great Wall at Sunset
 
 > 语音/文本指令：「打开画图，画一个美丽的落日余晖下的长城」—— 主模型路由 → `gpt-6.3-astra` 构思构图与配色 → 多轮视觉复核精修 → 自动驱动 Windows 11 画图实绘 **189 笔**（落日、层叠紫山、蜿蜒长城、烽火台与松林，画布实录 5× 延时）。[下载/查看 5 分钟完整思考与实绘原画 MP4](docs/demos/great-wall-sunset-full.mp4)
 
@@ -58,7 +68,7 @@
   <img src="docs/demos/great-wall-sunset.gif" width="760" alt="Freedive 自动操作 Windows 11 画图实绘落日余晖下的长城（189 笔实录延时）">
 </p>
 
-### 4. AI 绘图引擎 · 玫瑰花双路径逐笔回放 / Painting Studio · Rose Dual-Path Playback
+### 5. AI 绘图引擎 · 玫瑰花双路径逐笔回放 / Painting Studio · Rose Dual-Path Playback
 
 > 展示 Freedive 绘图引擎的双路径运笔回放：左侧为**自由运笔矢量曲线模式（33 笔）**，右侧为**参考底图拆笔分层上色模式（687 笔逐层敷色）**，最终在 Windows 画图中逐笔执行并支持多轮视觉复核与局部改色。[下载/查看原画质 MP4](docs/demos/rose-drawing.mp4)
 
@@ -103,7 +113,7 @@
 ## 快速开始 / Quick Start
 
 ### 1. 安装与启动 / Installation
-- **独立安装包（推荐）**：前往 [Releases](https://github.com/wawo-123/freedive/releases) 下载 `Freedive-Windows-0.1.1-x64.msi` 并双击安装（内置独立 Python 3.13 运行时，无需预装开发环境）。
+- **独立安装包（推荐）**：前往 [Releases](https://github.com/wawo-123/freedive/releases) 下载 `Freedive-Windows-0.1.2-x64.msi` 并双击安装（内置独立 Python 3.13 运行时，无需预装开发环境）。
 - **源码运行**：
   ```powershell
   git clone https://github.com/wawo-123/freedive.git

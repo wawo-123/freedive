@@ -32,7 +32,17 @@
 
 ## Live Demos & Painting Showcase
 
-### 1. Real-Time Screen Understanding & On-Screen Annotation
+### 1. Full End-to-End Voice Showcase (3m55s Live Recording with Audio)
+
+> Continuous end-to-end live walkthrough on Windows 11: full-duplex voice Q&A, instant browser search & scrolling, Notepad launch & multi-turn dictation, sub-second verified Windows Calculator calculations & follow-up corrections, cross-app DeepSeek Harness task handoff, and instant Windows Paint drawing (10× timelapse GIF below). [Watch/download full 3m55s 1080p MP4 with audio](docs/demos/full-showcase.mp4)
+>
+> **Note on why the floating top bar is invisible in the recording**: By default, Freedive marks its floating command bar and live caption overlay with Windows native `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)` so Freedive's own vision loop never captures its own UI or obscures underlying windows. As a result, standard screen recorders (Bandicam, OBS display capture, etc.) **cannot capture the floating bar at the top of the screen**, even though it is always visible live to the user during operation. (To include the floating bar in a demo recording, launch with `FREEDIVE_ALLOW_CAPTURE=1`.)
+
+<p align="center">
+  <img src="docs/demos/full-showcase.gif" width="760" alt="Freedive full end-to-end Windows 11 voice automation showcase (10x timelapse)">
+</p>
+
+### 2. Real-Time Screen Understanding & On-Screen Annotation
 
 > Voice command: *"Circle '8秒后' on this page"* — Freedive locates the on-screen target and draws a click-through overlay circle directly above the live desktop window without modifying the underlying app (1.8 s end-to-end). [View original MP4](docs/demos/screen-annotation.mp4)
 
@@ -40,7 +50,7 @@
   <img src="docs/demos/screen-annotation.gif" width="760" alt="Freedive real-time on-screen Q&A and overlay circle annotation demo">
 </p>
 
-### 2. Sub-Second Voice Automation · Notepad Launch & Continuous Dictation
+### 3. Sub-Second Voice Automation · Notepad Launch & Continuous Dictation
 
 > Voice command: *"Open Notepad and write down that I'm getting roast chicken tomorrow"* — launches Notepad, focuses the editor, and types the text in **0.7 s**, immediately followed by a natural voice follow-up (*"Add another line, I also want roast duck"*) for seamless multi-turn execution. [View original MP4](docs/demos/voice-notepad.mp4)
 
@@ -48,7 +58,7 @@
   <img src="docs/demos/voice-notepad.gif" width="760" alt="Freedive 0.7s voice Notepad automation and continuous dictation demo">
 </p>
 
-### 3. Painting Studio · Live Windows Paint Execution ("Great Wall at Sunset")
+### 4. Painting Studio · Live Windows Paint Execution ("Great Wall at Sunset")
 
 > Prompt: *"Open Paint and draw a beautiful Great Wall at sunset"* — planner routing → `gpt-6.3-astra` composition & palette design → multi-round visual review → live automated execution of **189 strokes** inside Windows 11 Paint (5× canvas timelapse). [View full 5-minute thinking & live painting MP4](docs/demos/great-wall-sunset-full.mp4)
 
@@ -56,7 +66,7 @@
   <img src="docs/demos/great-wall-sunset.gif" width="760" alt="Freedive live Windows 11 Paint execution of the Great Wall at sunset (189 strokes timelapse)">
 </p>
 
-### 4. Painting Studio · Rose Dual-Path Playback
+### 5. Painting Studio · Rose Dual-Path Playback
 
 > Side-by-side playback of Freedive's dual-path painting engine: **Freehand Vector Curves (33 strokes)** on the left and **Reference Underlay Layered Decomposition (687 brush strokes)** on the right, executed stroke by stroke inside Windows Paint with multi-round visual review and in-place recoloring. [View original MP4](docs/demos/rose-drawing.mp4)
 
@@ -91,7 +101,7 @@
 ## Quick Start
 
 ### 1. Install & Launch
-- **Standalone MSI Installer (Recommended)**: Download `Freedive-Windows-0.1.1-x64.msi` from [Releases](https://github.com/wawo-123/freedive/releases) and run it (CPython 3.13 + native runtime bundled).
+- **Standalone MSI Installer (Recommended)**: Download `Freedive-Windows-0.1.2-x64.msi` from [Releases](https://github.com/wawo-123/freedive/releases) and run it (CPython 3.13 + native runtime bundled).
 - **Run from Source**:
   ```powershell
   git clone https://github.com/wawo-123/freedive.git
