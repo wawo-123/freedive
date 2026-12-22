@@ -2,11 +2,11 @@
 
 A **Windows community port (`freedive-win`)** built on [walidboulanouar/freefall](https://github.com/walidboulanouar/freefall), featuring a native Windows desktop client (system tray, control panel, click-through companion overlay, voice hotkeys, and local SAPI5 TTS) plus the Python Brain / CLI / MCP server.
 
-[Home](README.md) · [中文使用手册](README_WINDOWS.md) · [License](LICENSE) · [Commercial Licensing](COMMERCIAL.md)
+[English Home](README.md) · [中文首页](README_ZH.md) · [中文使用手册](README_WINDOWS.md) · [License](LICENSE) · [Commercial Licensing](COMMERCIAL.md)
 
 ## Quick Start
 
-1. **Desktop App (Recommended)**: Double-click `start_freedive.bat` (or install `Freedive-Windows-0.1.0-x64.msi`), or run:
+1. **Desktop App (Recommended)**: Double-click `start_freedive.bat` (or install `Freedive-Windows-0.1.2-x64.msi`), or run:
    ```powershell
    uv run freedive-app
    ```

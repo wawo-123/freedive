@@ -2,10 +2,14 @@
 
 # Freedive for Windows
 
-**Low-Latency Full-Duplex Voice & Real-Time Desktop AI Agent for Windows**  
-**面向 Windows 深度重构的低延迟全双工语音与实时桌面智能体**
+**Low-Latency Full-Duplex Voice & Real-Time Desktop AI Agent for Windows**
 
-[中文主页](README.md) · **English README** · [English Guide](README_WINDOWS_EN.md) · [中文使用手册](README_WINDOWS.md) · [Releases](https://github.com/wawo-123/freedive/releases) · [License](LICENSE) · [Commercial](COMMERCIAL.md)
+<p>
+  <a href="README.md"><img alt="English (Current)" src="https://img.shields.io/badge/Language-English%20(Current)-0284c7?style=for-the-badge"></a>
+  <a href="README_ZH.md"><img alt="简体中文" src="https://img.shields.io/badge/%E5%88%87%E6%8D%A2%E8%AF%AD%E8%A8%80-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-16a34a?style=for-the-badge"></a>
+</p>
+
+**English** · [简体中文](README_ZH.md) · [English Guide](README_WINDOWS_EN.md) · [中文使用手册](README_WINDOWS.md) · [Releases](https://github.com/wawo-123/freedive/releases) · [License](LICENSE) · [Commercial](COMMERCIAL.md)
 
 <p>
   <a href="https://github.com/wawo-123/freedive/releases"><img alt="Windows x64 MSI" src="https://img.shields.io/badge/Windows%2010%2F11-x64%20MSI-0284c7?style=for-the-badge"></a>

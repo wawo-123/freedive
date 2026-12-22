@@ -2,11 +2,11 @@
 
 参考 [walidboulanouar/freefall](https://github.com/walidboulanouar/freefall) 移植并构建的 **Windows 社区版本（`freedive-win`）**，包含原生 Windows 桌面端（系统托盘 + 控制面板 + 透明伴侣浮层 + 语音快捷键 + 本地语音播报）以及完整的 Python Brain / CLI / MCP 服务。
 
-[返回项目首页](README.md) · [English Guide](README_WINDOWS_EN.md) · [授权条款](LICENSE) · [申请商用授权](COMMERCIAL.md)
+[返回中文首页](README_ZH.md) · [English Home](README.md) · [English Guide](README_WINDOWS_EN.md) · [授权条款](LICENSE) · [申请商用授权](COMMERCIAL.md)
 
 ## 快速启动
 
-1. **桌面端（推荐）**：双击 `start_freedive.bat`（或安装发布版 `Freedive-Windows-0.1.0-x64.msi`），或在终端运行：
+1. **桌面端（推荐）**：双击 `start_freedive.bat`（或安装发布版 `Freedive-Windows-0.1.2-x64.msi`），或在终端运行：
    ```powershell
    uv run freedive-app
    ```
