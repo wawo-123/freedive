@@ -11,6 +11,7 @@ license = { file = "LICENSE" }
 requires-python = ">=3.11"
 authors = [{ name = "wawo-123" }, { name = "Freefall contributors" }]
 classifiers = [
+  "License :: OSI Approved :: GNU Affero General Public License v3 (AGPLv3)",
   "Operating System :: Microsoft :: Windows",
   "Programming Language :: Python :: 3",
 ]

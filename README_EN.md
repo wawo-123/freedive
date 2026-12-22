@@ -15,7 +15,7 @@
   <a href="https://github.com/wawo-123/freedive/releases"><img alt="Windows x64 MSI" src="https://img.shields.io/badge/Windows%2010%2F11-x64%20MSI-0284c7?style=for-the-badge"></a>
   <img alt="Full-Duplex Voice" src="https://img.shields.io/badge/Voice-Full--Duplex%20AEC-059669?style=for-the-badge">
   <img alt="Offline Voice" src="https://img.shields.io/badge/Offline%20Voice-Whisper%20%7C%20Qwen3--ASR%20%7C%20SAPI5-7c3aed?style=for-the-badge">
-  <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/License-Personal%20Free%20%7C%20Commercial%20Authorized-f59e0b?style=for-the-badge"></a>
+  <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/License-AGPL--3.0%20%7C%20Commercial-f59e0b?style=for-the-badge"></a>
 </p>
 
 <img src="docs/bar.png" width="680" alt="Freedive floating bar showing live full-duplex listening, mic meter, and verified results">
@@ -141,8 +141,8 @@
 
 Developed and maintained by **@wawo-123**, built on [walidboulanouar/freefall](https://github.com/walidboulanouar/freefall).
 
-> **Source-Available · Free for Personal Noncommercial Use (Attribution to `@wawo-123` Required) · Commercial Use Requires Prior Written Authorization**
+> **Dual-Licensed: GNU AGPL-3.0 (OSI-Approved Open Source) + Commercial License**
 
-- Original code, improvements, documentation, and UI assets are licensed under the [Freedive for Windows Personal Noncommercial License 1.0](LICENSE). Personal use, modification, and free noncommercial sharing are permitted provided attribution to `@wawo-123` and notices are preserved.
-- Commercial deployment, paid client work, product integration, and commercial redistribution require prior written permission from `@wawo-123` — see [COMMERCIAL.md](COMMERCIAL.md).
+- Original code, improvements, documentation, and UI assets are open-source under the **[GNU Affero General Public License v3.0 (AGPL-3.0)](LICENSE)** — free to use, study, modify, and share with attribution to `@wawo-123`.
+- Need to integrate or redistribute Freedive in a proprietary / closed-source commercial product or service without AGPL-3.0 copyleft obligations? See **[COMMERCIAL.md](COMMERCIAL.md)** for a commercial license.
 - Upstream Freefall code remains under its [MIT License](LICENSE-UPSTREAM); third-party notices are listed in [NOTICE.md](NOTICE.md).

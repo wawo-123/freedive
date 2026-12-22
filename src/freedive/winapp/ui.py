@@ -567,6 +567,12 @@ class SettingsDialog(QDialog):
         # OpenSky-inspired Check Model connectivity & latency probe row
         url_row = QHBoxLayout()
         url_row.addWidget(self._base_url_edit, 1)
+        self._queqiao_btn = QPushButton("一键填鹊桥中转")
+        self._queqiao_btn.setAutoDefault(False)
+        self._queqiao_btn.setToolTip("自动填入鹊桥中转站地址 https://queqiaozhongzhuan.top/v1")
+        self._queqiao_btn.setStyleSheet("background: #172554; border: 1px solid #38bdf8; color: #bae6fd; padding: 4px 8px; border-radius: 5px;")
+        self._queqiao_btn.clicked.connect(self._apply_queqiao_preset)
+        url_row.addWidget(self._queqiao_btn)
         self._check_btn = QPushButton("检测连通")
         self._check_btn.clicked.connect(self._run_model_check)
         url_row.addWidget(self._check_btn)
@@ -759,6 +765,19 @@ class SettingsDialog(QDialog):
         if not self._icon_applied:
             self._icon_applied = True
             apply_window_icon(self)
+
+    def _apply_queqiao_preset(self) -> None:
+        self._base_url_edit.setText(f"{PROMO_RELAY_URL}/v1")
+        cur = self._provider_edit.text().strip()
+        if not cur or cur.startswith("fake:"):
+            self._provider_edit.setText("deepseek:deepseek-flash")
+        self._check_label.setText(
+            f"已填入鹊桥中转站地址 {PROMO_RELAY_URL}/v1 — 点击下方按钮前往官网获取 API Key，粘贴后保存即可使用"
+        )
+        self._check_label.setStyleSheet("color: #34d399; font-size: 12px;")
+        target_key = "DEEPSEEK_API_KEY" if self._provider_edit.text().strip().startswith("deepseek:") else "OPENAI_API_KEY"
+        if ed := self._key_edits.get(target_key):
+            ed.setFocus()
 
     def _run_model_check(self) -> None:
         provider_spec = self._provider_edit.text().strip()

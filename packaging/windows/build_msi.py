@@ -40,7 +40,7 @@ def build():
                   UpgradeCode=UPGRADE)
     add(product, "Package", InstallerVersion="500", Compressed="yes", InstallScope="perUser",
         Platform="x64", Description="Freedive for Windows (freedive-win) - voice control with visible progress",
-        Comments="Personal noncommercial license. See LICENSE and COMMERCIAL.md.",
+        Comments="AGPL-3.0 / Commercial dual-licensed. See LICENSE and COMMERCIAL.md.",
         InstallPrivileges="limited", Languages="2052")
     add(product, "MajorUpgrade", DowngradeErrorMessage="A newer version of Freedive is already installed.")
     add(product, "MediaTemplate", EmbedCab="yes")

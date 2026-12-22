@@ -15,7 +15,7 @@
   <a href="https://github.com/wawo-123/freedive/releases"><img alt="Windows x64 MSI" src="https://img.shields.io/badge/Windows%2010%2F11-x64%20MSI-0284c7?style=for-the-badge"></a>
   <img alt="Full-Duplex Voice" src="https://img.shields.io/badge/Voice-Full--Duplex%20AEC-059669?style=for-the-badge">
   <img alt="Offline Voice" src="https://img.shields.io/badge/Offline%20Voice-Whisper%20%7C%20Qwen3--ASR%20%7C%20SAPI5-7c3aed?style=for-the-badge">
-  <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/License-Personal%20Free%20%7C%20Commercial%20Authorized-f59e0b?style=for-the-badge"></a>
+  <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/License-AGPL--3.0%20%7C%20Commercial-f59e0b?style=for-the-badge"></a>
 </p>
 
 <img src="docs/bar.png" width="680" alt="Freedive 悬浮指令条展示实时全双工监听、音量指示与核对回执">
@@ -149,12 +149,24 @@
 
 ---
 
-## 开源声明与授权协议
+## 赞助与支持项目
+
+如果你觉得 Freedive 好用、帮你省了时间，欢迎通过以下方式支持作者持续迭代 Windows 版本：
+
+- **点亮 Star & 转发**：给本项目点个 ⭐ Star，或分享给同样使用 Windows 的朋友。
+- **使用作者配套服务（零门槛支持）**：
+  - **鹊桥 AI API 中转站**：[queqiaozhongzhuan.top](https://queqiaozhongzhuan.top) —— 软件 **设置 → 常规** 已内置 **「一键填鹊桥中转」** 按钮，自动填入接口地址，填 Key 即用 DeepSeek / GPT / Gemini / 绘图模型。
+  - **在线实用工具站**：[veryusefultools.com](https://veryusefultools.com)
+- **直接赞助 / 商业闭源授权 / 定制部署**：点击仓库顶部的 **Sponsor（赞助）** 按钮，或通过 [商业授权与支持入口](https://github.com/wawo-123/freedive/issues/new?template=commercial.yml) 联系作者（也欢迎提交 Issue 交流使用与定制需求）。
+
+---
+
+## 开源声明与双协议授权
 
 本项目由 **@wawo-123** 基于 [walidboulanouar/freefall](https://github.com/walidboulanouar/freefall) 独立演进并维护。
 
-> **源码公开（Source-Available） · 个人非商业免费使用（须保留 `@wawo-123` 署名） · 商业使用须事先取得书面授权**
+> **标准开源协议 GNU AGPL-3.0 + 商业闭源双授权（Dual-Licensed）**
 
-- 本项目原创代码、架构改进、文档与界面素材适用 [Freedive for Windows 个人非商业使用许可 1.0](LICENSE)。个人学习、日常自用、修改与非商业免费分享均免费授权，分发时须完整保留版权与 `@wawo-123` 署名声明并注明改动。
-- 企业内部部署、有偿客户项目、商业产品集成、付费/广告服务及商业分发等用途，须事先取得 `@wawo-123` 的书面授权，详见 [商用授权说明](COMMERCIAL.md)。
+- 本项目原创代码、架构改进、文档与界面素材采用 OSI 标准开源协议 **[GNU AGPL-3.0](LICENSE)** 开源发布：个人日常使用、学习研究、修改与免费分享完全免费，须保留 `@wawo-123` 版权署名并遵守 AGPL-3.0 开源条款。
+- 如需在闭源商业产品、商业分发或托管服务中使用而免除 AGPL-3.0 源码公开义务，请获取商业授权，详见 **[COMMERCIAL.md](COMMERCIAL.md)**。
 - 上游 Freefall 原有代码继续适用 [MIT 许可](LICENSE-UPSTREAM)，第三方组件遵循各自开源许可（[NOTICE.md](NOTICE.md)）。

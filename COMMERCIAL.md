@@ -1,19 +1,32 @@
-# 商用授权
+# 商业授权与双协议说明 / Commercial Dual Licensing
 
-个人在家用语音操作自己的电脑、学习源码或分享免费非商业修改版，可按 [个人非商业使用许可](LICENSE) 免费使用本版原创内容。分享修改版时请保留声明并注明改动。
+本项目原创代码采用 **GNU AGPL-3.0 开源协议 + 商业授权（双协议）** 模式发布：
 
-如果计划部署到公司的业务电脑、为客户交付自动化方案、集成到商业产品或提供付费服务，请在使用前取得 **@wawo-123 的书面授权**。这也适用于个人承接的付费项目。
+## 1. 开源免费使用（AGPL-3.0）
+- 个人日常使用、学习研究、二次开发、免费分发均**完全免费**，遵循 [GNU AGPL-3.0](LICENSE) 即可。
+- 依据 AGPL-3.0，如果你修改、打包分发本软件或将其作为网络服务提供给他人，须保留原作者 `@wawo-123` 版权声明并以 AGPL-3.0 公开对应完整源代码。
 
-**[发起商用授权申请](https://github.com/wawo-123/freedive/issues/new?template=commercial.yml)**
+## 2. 商业闭源授权 / Commercial License
+如果你的企业或团队计划：
+- 将 Freedive 闭源集成到商业软件、硬件设备或付费产品中；
+- 进行商业二次开发、定制品牌打包分发，或提供闭源商业托管服务而**不适用 AGPL-3.0 开源义务**；
+- 需要专属定制开发、企业内部署支持或 SLA 技术保障；
 
-1. 简述使用场景、预计部署规模，以及是否修改、打包或向客户分发。
-2. 说明希望使用的版本和授权期限。可以先用 GitHub 账号联系，无需公开真实姓名、邮箱或电话。
-3. 等待维护者回复，双方另行确认适用版本、范围、授权期限和费用。提交申请或收到自动回复不代表已取得授权。
+请发起商业授权咨询：**[发起商业授权申请](https://github.com/wawo-123/freedive/issues/new?template=commercial.yml)**
 
-GitHub Issue 对所有人可见。请勿粘贴合同、客户信息、日志、密钥或内部地址。如需保密沟通，请只注明需要私下联系。
+1. 简述使用场景、预计部署规模，以及是否修改、闭源打包或向客户分发。
+2. 说明希望使用的版本和授权期限（可先用 GitHub 账号联系，切勿公开密钥或敏感信息）。
+3. 双方确认范围与费用后签署书面商业授权。
 
-本授权只涉及本版有权许可的原创贡献。[上游 Freefall](https://github.com/walidboulanouar/freefall) 的原有内容继续适用 [MIT 许可](LICENSE-UPSTREAM)。第三方软件、模型、API 与素材依据各自的条款使用。
+> 本双协议仅涉及 `@wawo-123` 享有著作权的原创贡献。[上游 Freefall](https://github.com/walidboulanouar/freefall) 原有代码继续适用 [MIT 许可](LICENSE-UPSTREAM)，第三方组件遵循各自开源许可（[NOTICE.md](NOTICE.md)）。
 
-## Commercial licensing
+---
 
-[Request a license](https://github.com/wawo-123/freedive/issues/new?template=commercial.yml) before business deployment, client work, product integration or commercial redistribution. Describe your intended use, deployment size and distribution plans. Issues are public. Keep sensitive details private. An inquiry does not grant permission.
+## Commercial Licensing (English)
+
+Original contributions in **Freedive for Windows** are dual-licensed under **GNU AGPL-3.0** and a **Commercial License**:
+
+- **Open Source (AGPL-3.0)**: Free to use, study, modify, and redistribute under [LICENSE](LICENSE) (copyleft & attribution to `@wawo-123` apply).
+- **Commercial License**: Required if you wish to integrate, rebrand, redistribute, or offer Freedive in proprietary/closed-source commercial products or services without AGPL-3.0 source-disclosure obligations, or if you need dedicated enterprise support.
+
+[Request a Commercial License](https://github.com/wawo-123/freedive/issues/new?template=commercial.yml) — describe your intended use, team/deployment size, and distribution model. Upstream Freefall code remains under its [MIT License](LICENSE-UPSTREAM).
