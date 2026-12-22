@@ -316,6 +316,11 @@ Windows 上已安装中文语音并缓存 Whisper small 后，在项目目录执
 | 键鼠执行 | Win32 `SendInput` (`windows.py`)，带 `OUR_TAG` 区分人工输入与 Agent 输入 |
 | 打开应用/目录 | `win_open.py` 支持 `open notepad`、`open downloads`、`open settings` 及开始菜单快捷方式 |
 | 全局热键与急停 | `WH_KEYBOARD_LL` + `WH_MOUSE_LL`：按住 `Ctrl+Space` 语音输入，连按两下 `Esc` 急停，Drive 模式下动鼠标/键盘自动接管 |
-| 透明伴侣浮层 | PySide6 穿透浮层（状态光球 + 动作气泡 + Guide 模式圆圈/箭头/高亮 + 倒计时确认弹窗） |
-| 本地语音播报 | Windows SAPI5 (`tts.py`)，无需 API Key，按 `Esc` 或 `Ctrl+Space` 立即打断 |
+| 透明伴侣浮层 | PySide6 穿透浮层（状态光球 + 动作气泡 + Guide 模式圆圈/箭头/高亮 + 倒计时确认弹窗；默认启用 `WDA_EXCLUDEFROMCAPTURE` 防自拍防遮挡，如需录屏展示悬浮框可设置 `FREEDIVE_ALLOW_CAPTURE=1` 启动） |
+| 语音播报 | Windows SAPI5 离线多音色可切换 + 语速/试听 (`tts.py`)，支持 OpenAI 兼容自然语音（异常自动回退离线），说话即打断 |
 | 密钥安全 | Windows DPAPI (`CryptProtectData`) 加密，仅在子进程环境变量中传递给 Brain |
+
+### v0.1.2 新增体验优化
+- **浏览器网页输入框自动聚焦与视觉降级**：在 Edge / Chrome 谷歌搜索主页等网页中直接说「输入…」，自动识别深层可编辑 `ComboBoxControl` 搜索框并过滤顶部地址栏；若浏览器 `WebView` 未向 UIA 暴露内部 DOM，则自动无缝转交视觉规划器点击主搜索框再输入；天气、汇率、股价等实时查询不再被离线问答误拦截。
+- **Windows 计算器口语纠偏与防连点保护**：支持「再计算一下 1906 乘以个 38」「我说的是 1906×38」「改成…」与裸算式直达 UIA 确定性清零重算（混合运算自动切科学型）；非绘画单轮指令硬保护杜绝盲点。
+- **画图语境自动补全与轻声起音保留**：`SpeechGate.preroll` 扩大至 640 ms；前台已在 Windows 画图时，直接说「三角形」「五角星」等图形名即可直达画家引擎绘制。

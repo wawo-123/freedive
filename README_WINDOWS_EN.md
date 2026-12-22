@@ -153,6 +153,11 @@ python scripts/windows_probe.py
 | Input injection | Win32 `SendInput` (`windows.py`) tagged with `OUR_TAG` to detect user takeover |
 | App & URL launch | `win_open.py` (default browser, site aliases, Start menu shortcuts, foreground fast path) |
 | Global hotkeys & e-stop | `WH_KEYBOARD_LL` + `WH_MOUSE_LL` (`F8` / `Ctrl+Space` PTT, double-`Esc` e-stop, takeover detection) |
-| Companion overlay | PySide6 click-through overlay (state pill, captions, Guide highlights, confirmation pill) |
-| Local TTS | Windows SAPI5 (`tts.py`), interrupted by `Esc` or `Ctrl+Space` |
+| Companion overlay | PySide6 click-through overlay (state pill, captions, Guide highlights, confirmation pill; uses `WDA_EXCLUDEFROMCAPTURE` by default to prevent self-capture — set `FREEDIVE_ALLOW_CAPTURE=1` to include it in screen recordings) |
+| Speech output (TTS) | Switchable local Windows SAPI5 voices (`tts.py`) with rate & preview, plus OpenAI-compatible neural TTS with automatic offline fallback; instant voice barge-in |
 | Secrets | Windows DPAPI (`CryptProtectData`), passed to the Brain only via subprocess env vars |
+
+### v0.1.2 Highlights
+- **Browser Input Autofocus & Visual Fallback**: Recognizes deep editable web `ComboBoxControl` search boxes (e.g. Google Search homepage) while ignoring top address bars; automatically falls back to visual click-and-type when a browser `WebView` does not expose inner DOM nodes to UIA; routes live weather/stock/exchange queries out of offline Q&A.
+- **Calculator Spoken Corrections & Turn Flood Guard**: Handles spoken fillers and corrections while Calculator is open via deterministic UIA clear + input + readback verification (auto-switching to Scientific mode for mixed precedence), with tightened per-turn action caps.
+- **Paint Foreground Context & Wider VAD Pre-Roll**: Expands `SpeechGate.preroll` to 640 ms to preserve soft utterance onsets, and routes bare shape names spoken inside Windows Paint directly to the Painting Studio.
