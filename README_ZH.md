@@ -26,7 +26,7 @@
 
 ## 项目简介
 
-**Freedive** 是由 **@wawo-123** 基于 [walidboulanouar/freefall](https://github.com/walidboulanouar/freefall) 深度重构的 **Windows 原生桌面 AI 助手**。相较于仅支持 macOS 的上游 Freefall，Freedive 针对 Windows 生产力场景进行了全链路工程重构，核心涵盖：**毫秒级本地直达路由（2–9 ms）**、**全双工语音交互（WASAPI 回采 + WebRTC 回声消除 + 即时打断）**、**多引擎语音识别与可切换语音播报（SAPI5 多音色 / OpenAI 兼容自然语音）**、**UIA + OCR 实时桌面理解与只读屏幕问答**、**自定义词汇与口音纠偏**、**多模式绘图引擎（含本地底图叠加与原画精修）**、**连续任务断点续做**，以及 **本地目录、可配置本地文件检索与 40+ Windows 系统设置直达**，并提供独立封装的 Windows x64 MSI 安装包。
+**Freedive** 是由 **@wawo-123** 基于 [walidboulanouar/freefall](https://github.com/walidboulanouar/freefall) 深度重构的 **Windows 原生桌面 AI 助手**（常被搜索为 **Freefall Windows 版** / **Skydive** / **OpenSky** 同类桌面语音智能体的 Windows 原生升级版）。相较于仅支持 macOS 的上游 Freefall，Freedive 针对 Windows 生产力场景进行了全链路工程重构，核心涵盖：**毫秒级本地直达路由（2–9 ms）**、**全双工语音交互（WASAPI 回采 + WebRTC 回声消除 + 即时打断）**、**多引擎语音识别与可切换语音播报（SAPI5 多音色 / OpenAI 兼容自然语音）**、**UIA + OCR 实时桌面理解与只读屏幕问答**、**自定义词汇与口音纠偏**、**多模式绘图引擎（含本地底图叠加与原画精修）**、**连续任务断点续做**，以及 **本地目录、可配置本地文件检索与 40+ Windows 系统设置直达**，并提供独立封装的 Windows x64 MSI 安装包。
 
 | 语音监听 · 实时字幕与意图预览 | 执行完成 · 状态核对与回执 |
 | --- | --- |
