@@ -124,28 +124,40 @@
   .\start_freedive.bat
   ```
 
-### 2. 离线语音输入与输出配置
-- **离线语音输出 (TTS)**：默认使用 **Windows 系统离线语音 (SAPI5)**，无需额外依赖或 API Key；可在 **设置 → 语音** 自由切换本机已安装的任意系统音色、调节语速并点击「试听」，亦可切换为 **OpenAI 兼容自然语音**（兼容中转站，失败自动回退离线语音）。
-- **离线语音输入 (STT)**：在 **设置 → 语音** 选择本地模型预设后，**Freedive 内置本地推理引擎会自动下载并缓存权重**。若需手动下载或使用国内加速镜像（可配置环境变量 `HF_ENDPOINT=https://hf-mirror.com`），请参考下表：
+### 2. 语音识别与播报配置（影响体验的关键一步！）
+
+> **为什么语音模型最影响体验？** 语音识别的准确率和速度直接决定了 Freedive 80% 的顺手程度。如果你觉得识别慢、经常听错字（尤其是没有 NVIDIA 独显、靠 CPU 跑本地 Whisper 的电脑），**强烈建议优先配置「豆包语音 Seed-ASR 2.0」**——中文与中英混说识别最准，实测 300–500 ms 返回，只需填一个 API Key。
+
+#### 首选推荐：豆包语音 Seed-ASR 2.0（`doubao:volc.seedasr.sauc.duration`）手把手获取 Key 教程
+1. 打开 **火山引擎语音技术控制台**：https://console.volcengine.com/speech/app （没有账号先用手机号注册并完成个人实名认证）。
+2. 在控制台左侧菜单找到 **语音识别 → 豆包流式语音识别模型 2.0**（或大模型语音识别），点击 **开通服务 / 领取免费体验额度**（对应资源 ID：`volc.seedasr.sauc.duration`）。
+3. 创建一个应用后，进入该应用的 **API Key 管理 / 访问凭证** 页面，生成并复制 **API Key**。
+4. 打开 Freedive **设置 → 语音**：
+   - **语音识别预设** 选择 **`豆包语音 Seed-ASR 2.0`**（`doubao:volc.seedasr.sauc.duration`）；
+   - 将复制的 API Key 粘贴到 **`DOUBAO_ASR_TOKEN`**；
+   - **`DOUBAO_ASR_APP_ID` 留空即可**（新版单 Key 模式走 `X-Api-Key`；仅旧版应用同时有 App ID + Access Token 时才需两项都填）；
+   - 点击保存后，按住 `F8` 或打开「实时语音」即可体验极速精准识别！
+
+> 也支持其他高速云端语音识别：Groq Whisper Turbo（`groq:whisper-large-v3-turbo`）、OpenAI（`openai:gpt-4o-mini-transcribe`）、Gemini（`gemini:gemini-2.5-flash`）及兼容接口 SenseVoiceSmall。
+
+#### 离线语音输入与输出（适合有 NVIDIA 独显的用户）
+- **离线语音输出 (TTS)**：默认使用 **Windows 系统离线语音 (SAPI5)**，无需任何 API Key；可在 **设置 → 语音** 自由切换本机已安装的任意系统音色、调节语速并「试听」，亦可切换为 **OpenAI 兼容自然语音**（异常自动回退离线语音）。
+- **离线语音输入 (STT)**：在 **设置 → 语音** 选择本地模型预设后，**Freedive 内置本地推理引擎会自动下载并缓存权重**（**强烈建议配 NVIDIA 独显**；纯 CPU 电脑建议优先用上面的豆包云端识别）。手动下载或国内镜像加速（可设环境变量 `HF_ENDPOINT=https://hf-mirror.com`）：
 
 | 离线语音模型 | 配置值 | 显存参考 | Hugging Face 官方源 | 国内镜像 (HF-Mirror) |
 | --- | --- | --- | --- | --- |
-| **Faster-Whisper small（默认）** | `whisper:small` | ~1 GB | https://huggingface.co/Systran/faster-whisper-small | https://hf-mirror.com/Systran/faster-whisper-small |
+| **Qwen3-ASR 0.6B（离线中文/方言优选）** | `qwen3-asr:0.6b` | ~2 GB | https://huggingface.co/Qwen/Qwen3-ASR-0.6B | https://hf-mirror.com/Qwen/Qwen3-ASR-0.6B |
+| **Qwen3-ASR 1.7B（离线高精旗舰）** | `qwen3-asr:1.7b` | ~5 GB | https://huggingface.co/Qwen/Qwen3-ASR-1.7B | https://hf-mirror.com/Qwen/Qwen3-ASR-1.7B |
+| **Faster-Whisper small（轻量默认）** | `whisper:small` | ~1 GB | https://huggingface.co/Systran/faster-whisper-small | https://hf-mirror.com/Systran/faster-whisper-small |
 | **Faster-Whisper medium** | `whisper:medium` | ~2.5 GB | https://huggingface.co/Systran/faster-whisper-medium | https://hf-mirror.com/Systran/faster-whisper-medium |
 | **Faster-Whisper large-v3-turbo** | `whisper:large-v3-turbo` | ~3.5 GB | https://huggingface.co/mobiuslabsgmbh/faster-whisper-large-v3-turbo | https://hf-mirror.com/mobiuslabsgmbh/faster-whisper-large-v3-turbo |
-| **Qwen3-ASR 0.6B（中文/方言优选）** | `qwen3-asr:0.6b` | ~2 GB | https://huggingface.co/Qwen/Qwen3-ASR-0.6B | https://hf-mirror.com/Qwen/Qwen3-ASR-0.6B |
-| **Qwen3-ASR 1.7B（高精旗舰）** | `qwen3-asr:1.7b` | ~5 GB | https://huggingface.co/Qwen/Qwen3-ASR-1.7B | https://hf-mirror.com/Qwen/Qwen3-ASR-1.7B |
 | **Windows 系统离线识别** | `windows:zh-CN` | 0 (CPU) | 系统自带，无需下载 | 系统自带，无需下载 |
 
-> 同时支持云端语音识别：豆包 Seed-ASR 2.0（单 `DOUBAO_ASR_TOKEN` 即可接入）、Groq Whisper Turbo、OpenAI、Gemini 等。
-
-### 3. 连接 AI 规划与问答模型
-- 打开 **设置 → 常规**，选择 **DeepSeek**（推荐 `deepseek:deepseek-flash`）、**OpenAI**、**Gemini**、**OpenRouter**、**本机 ChatGPT 登录**，或填写任意 OpenAI 兼容接口地址与 API Key（密钥通过 Windows DPAPI 本地加密存储）。
-- **配套工具与推荐服务**：
-  - **在线工具站**：[veryusefultools.com](https://veryusefultools.com)
-  - **鹊桥 AI API 中转服务**：[queqiaozhongzhuan.top](https://queqiaozhongzhuan.top)
-  - **Everything（可选全盘文件索引工具）**：https://www.voidtools.com/downloads/（亦可在设置中切换为 Windows 资源管理器检索或内置本地目录检索）
-- *进阶可选：如需全离线视觉规划模型，本软件亦兼容 [Ollama](https://ollama.com/download)（如 `ollama:qwen2.5vl:7b`）及 [LM Studio](https://lmstudio.ai/)，按需选配即可。*
+### 3. 连接主大脑模型（Planner）
+- 打开 **设置 → 常规**，配置任意支持**视觉理解（多模态）**的大模型与 API Key（密钥通过 Windows DPAPI 本地加密保存），建议将 **思考强度 (`reasoning_effort`)** 保持为 `none` 以获得最快响应速度。
+- **作者实测主大脑说明**：本项目开发与 3 分 55 秒实机演示过程中，重点测试并作为主大脑使用的模型为 **`GPT-6.1 Terra`** 与 **`DeepSeek V4.1 Flash`**（`deepseek:deepseek-flash`），实测视觉定位快、连续操作稳定；实际体验很大程度取决于所选多模态视觉模型的能力与响应速度。
+- 支持 **DeepSeek**、**OpenAI**、**Gemini**、**Anthropic**、**OpenRouter**、**本机 ChatGPT 登录**及任意 OpenAI 兼容接口地址。
+- *进阶可选*：如需全离线本地视觉模型，亦兼容 [Ollama](https://ollama.com/download)（如 `ollama:qwen2.5vl:7b`）与 [LM Studio](https://lmstudio.ai/)；全盘文件检索可选配 [Everything](https://www.voidtools.com/downloads/)（也可直接用设置里内置的 Windows 资源管理器或本地目录检索）。
 
 ---
 
@@ -154,10 +166,16 @@
 如果你觉得 Freedive 好用、帮你省了时间，欢迎通过以下方式支持作者持续迭代 Windows 版本：
 
 - **点亮 Star & 转发**：给本项目点个 ⭐ Star，或分享给同样使用 Windows 的朋友。
-- **使用作者配套服务（零门槛支持）**：
-  - **鹊桥 AI API 中转站**：[queqiaozhongzhuan.top](https://queqiaozhongzhuan.top) —— 软件 **设置 → 常规** 已内置 **「一键填鹊桥中转」** 按钮，自动填入接口地址，填 Key 即用 DeepSeek / GPT / Gemini / 绘图模型。
-  - **在线实用工具站**：[veryusefultools.com](https://veryusefultools.com)
-- **直接赞助 / 商业闭源授权 / 定制部署**：点击仓库顶部的 **Sponsor（赞助）** 按钮，或通过 [商业授权与支持入口](https://github.com/wawo-123/freedive/issues/new?template=commercial.yml) 联系作者（也欢迎提交 Issue 交流使用与定制需求）。
+- **直接赞助 / 商业闭源授权 / 定制部署**：点击仓库顶部的 **Sponsor（赞助）** 按钮，或通过 [商业授权与支持入口](https://github.com/wawo-123/freedive/issues/new?template=commercial.yml) 联系作者（也欢迎提交 Issue 反馈体验问题）。
+
+---
+
+## 友情链接
+
+以下为作者个人维护的独立站点（与 Freedive 本体运行无绑定，按需访问）：
+
+- **在线实用工具站**：[veryusefultools.com](https://veryusefultools.com)（日常效率在线小工具集合）
+- **鹊桥 AI API 中转站**：[queqiaozhongzhuan.top](https://queqiaozhongzhuan.top)（OpenAI 兼容接口中转服务；*注：当前所支持的模型以站内实际在售列表为准，暂未覆盖所有厂商如 DeepSeek 全系列，请按需查看选配*）
 
 ---
 

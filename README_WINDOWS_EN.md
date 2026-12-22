@@ -12,7 +12,7 @@ A **Windows community port (`freedive-win`)** built on [walidboulanouar/freefall
    ```
    On launch it starts and manages a local Brain (`ws://127.0.0.1:8765/v1/session`) defaulting to offline `fake:demo` + `Dry-run` (no real clicks). Open **Settings → General** to switch to **DeepSeek** (`deepseek:deepseek-flash` multimodal vision / `deepseek-chat` / `deepseek-reasoner`), `chatgpt:` (local Codex login), OpenRouter, OpenAI, Anthropic, Gemini, Ollama, LM Studio, or any OpenAI-compatible endpoint. API keys are encrypted via Windows DPAPI in `%APPDATA%\Freedive\secrets.dpapi` (legacy `%APPDATA%\Freefall` data migrates automatically).
 
-   > **Featured Resources**: Useful Online Tools [veryusefultools.com](https://veryusefultools.com) · Queqiao AI API Relay [queqiaozhongzhuan.top](https://queqiaozhongzhuan.top) (quick links built into the console, Settings, and tray menu).
+   > **Recommended Setup for Best Experience**: (1) **Speech Recognition**: prioritize **Doubao Seed-ASR 2.0** (`doubao:volc.seedasr.sauc.duration`) — highest Chinese / CN-EN accuracy (~300–500 ms, see step-by-step key guide below; local Whisper/Qwen3-ASR works best with an NVIDIA GPU); (2) **Main Planner ("Brain")**: our live tests and demos primarily used **`GPT-6.1 Terra`** and **`DeepSeek V4.1 Flash`** (`deepseek:deepseek-flash`) with `reasoning_effort=none`.
 
 2. **CLI**:
    ```powershell
@@ -161,3 +161,14 @@ python scripts/windows_probe.py
 - **Browser Input Autofocus & Visual Fallback**: Recognizes deep editable web `ComboBoxControl` search boxes (e.g. Google Search homepage) while ignoring top address bars; automatically falls back to visual click-and-type when a browser `WebView` does not expose inner DOM nodes to UIA; routes live weather/stock/exchange queries out of offline Q&A.
 - **Calculator Spoken Corrections & Turn Flood Guard**: Handles spoken fillers and corrections while Calculator is open via deterministic UIA clear + input + readback verification (auto-switching to Scientific mode for mixed precedence), with tightened per-turn action caps.
 - **Paint Foreground Context & Wider VAD Pre-Roll**: Expands `SpeechGate.preroll` to 640 ms to preserve soft utterance onsets, and routes bare shape names spoken inside Windows Paint directly to the Painting Studio.
+
+### Doubao Seed-ASR 2.0 API Key Walkthrough (Recommended)
+1. Open https://console.volcengine.com/speech/app and complete account registration/verification.
+2. Under **Speech Recognition → Doubao Streaming ASR 2.0**, enable the service / claim the trial quota (`volc.seedasr.sauc.duration`).
+3. Create an app and copy its **API Key** from the credentials page.
+4. In Freedive **Settings → Voice**, select **`豆包语音 Seed-ASR 2.0`**, paste the key into **`DOUBAO_ASR_TOKEN`**, leave **`DOUBAO_ASR_APP_ID` blank**, and save.
+
+## Related Links
+Independent sites maintained by `@wawo-123` (optional, not required to run Freedive):
+- **Online Utilities**: [veryusefultools.com](https://veryusefultools.com)
+- **Queqiao AI API Relay**: [queqiaozhongzhuan.top](https://queqiaozhongzhuan.top) *(OpenAI-compatible relay; check the site for currently available models — does not yet carry every provider such as the full DeepSeek lineup)*

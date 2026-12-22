@@ -12,7 +12,7 @@
    ```
    启动后会自动托管本地 Brain (`ws://127.0.0.1:8765/v1/session`)，默认使用离线 `fake:demo` 模型 + `Dry-run` 模式（不点击任何东西），可在 **设置 → 常规** 切换为 **DeepSeek**（`deepseek:deepseek-flash` 多模态视觉 / `deepseek-chat` / `deepseek-reasoner`）、`chatgpt:`（本机 Codex 登录）、OpenRouter、OpenAI、Anthropic、Gemini、Ollama、LM Studio 或任意 OpenAI 兼容接口。API Key 通过 Windows DPAPI 加密存储在 `%APPDATA%\Freedive\secrets.dpapi`（旧版 `%APPDATA%\Freefall` 数据会自动无缝迁移）。
 
-   > **推荐资源**：实用在线工具站 [veryusefultools.com](https://veryusefultools.com) · 稳定 AI API 鹊桥中转站 [queqiaozhongzhuan.top](https://queqiaozhongzhuan.top)（软件主面板、设置页与系统托盘均内置快捷直达入口，也可语音说「打开工具站」或「打开鹊桥中转站」）。
+   > **体验最佳配置建议**：① **语音识别优先用豆包 Seed-ASR 2.0**（`doubao:volc.seedasr.sauc.duration`，中文与中英混说最准、响应 300–500ms，见下文详细获取 Key 教程；本地 Whisper/Qwen3-ASR 建议仅在有 NVIDIA 独显时使用）；② **主大脑（Planner）**作者实机测试重点使用 **`GPT-6.1 Terra`** 与 **`DeepSeek V4.1 Flash`**（`deepseek:deepseek-flash`），建议将思考强度设为 `none`。
 
 2. **命令行（CLI）**：
    ```powershell
@@ -324,3 +324,14 @@ Windows 上已安装中文语音并缓存 Whisper small 后，在项目目录执
 - **浏览器网页输入框自动聚焦与视觉降级**：在 Edge / Chrome 谷歌搜索主页等网页中直接说「输入…」，自动识别深层可编辑 `ComboBoxControl` 搜索框并过滤顶部地址栏；若浏览器 `WebView` 未向 UIA 暴露内部 DOM，则自动无缝转交视觉规划器点击主搜索框再输入；天气、汇率、股价等实时查询不再被离线问答误拦截。
 - **Windows 计算器口语纠偏与防连点保护**：支持「再计算一下 1906 乘以个 38」「我说的是 1906×38」「改成…」与裸算式直达 UIA 确定性清零重算（混合运算自动切科学型）；非绘画单轮指令硬保护杜绝盲点。
 - **画图语境自动补全与轻声起音保留**：`SpeechGate.preroll` 扩大至 640 ms；前台已在 Windows 画图时，直接说「三角形」「五角星」等图形名即可直达画家引擎绘制。
+
+### 豆包语音 Seed-ASR 2.0 获取 API Key 手把手步骤（最推荐）
+1. 访问火山引擎语音技术控制台：https://console.volcengine.com/speech/app （注册并完成个人实名认证）。
+2. 在左侧进入 **语音识别 → 豆包流式语音识别模型 2.0**，开通服务并领取免费体验额度（资源 ID：`volc.seedasr.sauc.duration`）。
+3. 创建应用后，在 **API Key 管理 / 访问凭证** 中生成并复制 **API Key**。
+4. 在 Freedive **设置 → 语音** 中：预设选 **`豆包语音 Seed-ASR 2.0`**，把 Key 填进 **`DOUBAO_ASR_TOKEN`**，**`DOUBAO_ASR_APP_ID` 留空**，保存即可（旧版 AppID + Access Token 应用才需两项都填）。
+
+## 友情链接
+以下为作者个人维护的独立站点（与 Freedive 本体无绑定，按需访问）：
+- **在线实用工具站**：[veryusefultools.com](https://veryusefultools.com)
+- **鹊桥 AI API 中转站**：[queqiaozhongzhuan.top](https://queqiaozhongzhuan.top)（OpenAI 兼容接口中转，当前支持模型以站内实际列表为准，暂未覆盖所有厂商如 DeepSeek 全系列）

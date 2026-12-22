@@ -151,12 +151,12 @@ QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {
 """
 
 STT_PRESETS = [
-    ("本地 Whisper small（默认 · GPU 快）", "whisper:small"),
+    ("豆包语音 Seed-ASR 2.0（体验首选推荐 · 中文最准 · 单 API Key）", "doubao:volc.seedasr.sauc.duration"),
+    ("本地 Whisper small（离线默认 · 建议有独显）", "whisper:small"),
     ("本地 Qwen3-ASR 0.6B（开源高精度 · 中文/方言强 · 约2GB显存）", "qwen3-asr:0.6b"),
     ("本地 Qwen3-ASR 1.7B（开源旗舰精度 · 约5GB显存）", "qwen3-asr:1.7b"),
     ("本地 Whisper large-v3-turbo（高精度 · 需显存）", "whisper:large-v3-turbo"),
     ("本地 Whisper medium（均衡）", "whisper:medium"),
-    ("豆包语音 Seed-ASR 2.0（云端推荐 · 单 API Key）", "doubao:volc.seedasr.sauc.duration"),
     ("豆包录音极速版（需开通 auc_turbo）", "doubao:volc.bigasr.auc_turbo"),
     ("Groq Whisper Turbo（极速云端 · 需 Key）", "groq:whisper-large-v3-turbo"),
     ("OpenAI gpt-4o-mini-transcribe（云端 · 需 Key）", "openai:gpt-4o-mini-transcribe"),
@@ -403,7 +403,10 @@ class SettingsDialog(QDialog):
         self._stt_base_url_edit = QLineEdit(getattr(settings, "stt_base_url", ""))
         self._stt_base_url_edit.setPlaceholderText("可选：云端/自建 STT 接口地址（如 SiliconFlow / Groq / 自建 Whisper）")
         voice.addRow("STT 接口地址", self._stt_base_url_edit)
-        stt_note = QLabel("本地推荐：Qwen3-ASR 0.6B/1.7B（中文、中英混说和方言精度接近豆包，离线零费用）或 Whisper small/large-v3-turbo。云端推荐：豆包 Seed-ASR 2.0（只需填 DOUBAO_ASR_TOKEN，App ID 留空）或 Groq Whisper Turbo。")
+        stt_note = QLabel(
+            "强烈优先推荐：豆包语音 Seed-ASR 2.0（火山引擎控制台开通「豆包流式语音识别模型 2.0」获取 API Key，填到下方 DOUBAO_ASR_TOKEN，App ID 留空即可，中文最准、约 300–500ms）。"
+            "纯离线且有独显可选 Qwen3-ASR 0.6B/1.7B 或 Whisper；无独显请优先用云端 STT。"
+        )
         stt_note.setWordWrap(True)
         stt_note.setStyleSheet("color: #94a3b8; font-size: 11px;")
         voice.addRow(stt_note)
@@ -768,15 +771,11 @@ class SettingsDialog(QDialog):
 
     def _apply_queqiao_preset(self) -> None:
         self._base_url_edit.setText(f"{PROMO_RELAY_URL}/v1")
-        cur = self._provider_edit.text().strip()
-        if not cur or cur.startswith("fake:"):
-            self._provider_edit.setText("deepseek:deepseek-flash")
         self._check_label.setText(
-            f"已填入鹊桥中转站地址 {PROMO_RELAY_URL}/v1 — 点击下方按钮前往官网获取 API Key，粘贴后保存即可使用"
+            f"已填入鹊桥中转站地址 {PROMO_RELAY_URL}/v1 — 请按站内实际支持的模型列表填写上方 Planner 模型与 API Key（并非所有厂商模型均有上架）"
         )
-        self._check_label.setStyleSheet("color: #34d399; font-size: 12px;")
-        target_key = "DEEPSEEK_API_KEY" if self._provider_edit.text().strip().startswith("deepseek:") else "OPENAI_API_KEY"
-        if ed := self._key_edits.get(target_key):
+        self._check_label.setStyleSheet("color: #38bdf8; font-size: 12px;")
+        if ed := self._key_edits.get("OPENAI_API_KEY"):
             ed.setFocus()
 
     def _run_model_check(self) -> None:

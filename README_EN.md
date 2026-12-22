@@ -114,26 +114,38 @@
   .\start_freedive.bat
   ```
 
-### 2. Offline Voice Input & Output (Built-in)
-- **Offline Speech Output (TTS)**: Uses **Windows SAPI5 offline speech** out of the box with zero API keys. Under **Settings → Voice**, switch between any installed system voice, adjust speech rate, preview audio live, or switch to **OpenAI-compatible neural TTS** (with automatic offline fallback).
-- **Offline Speech Input (STT)**: Select a local preset under **Settings → Voice** and **Freedive's built-in inference engine downloads and caches weights automatically**. Direct download URLs (set `HF_ENDPOINT=https://hf-mirror.com` for China mirror acceleration):
+### 2. Voice Input & Output Setup (Recommended: Doubao Seed-ASR 2.0)
+
+> Speech recognition quality & latency drive ~80% of the day-to-day experience. For the highest Chinese / mixed CN-EN accuracy (~300–500 ms, especially on CPU-only PCs), **prioritize Doubao Seed-ASR 2.0 (`doubao:volc.seedasr.sauc.duration`)**:
+> 1. Open Volcengine Speech Console: https://console.volcengine.com/speech/app (register & verify).
+> 2. Go to **语音识别 → 豆包流式语音识别模型 2.0**, enable the service / claim free trial quota (`volc.seedasr.sauc.duration`).
+> 3. Create an app and copy its **API Key**.
+> 4. In Freedive **Settings → Voice**, select **`豆包语音 Seed-ASR 2.0`**, paste the key into **`DOUBAO_ASR_TOKEN`**, leave **`DOUBAO_ASR_APP_ID` blank**, and save.
+
+- **Offline Speech Output (TTS)**: Uses **Windows SAPI5 offline speech** out of the box with zero API keys (switch voices/rate under **Settings → Voice**, or switch to OpenAI-compatible neural TTS).
+- **Offline Speech Input (STT, NVIDIA GPU recommended)**: Select a local preset under **Settings → Voice** and weights download automatically (`HF_ENDPOINT=https://hf-mirror.com` supported):
 
 | Offline STT Model | Preset Value | VRAM | Hugging Face (Official) | HF-Mirror |
 | --- | --- | --- | --- | --- |
-| **Faster-Whisper small (Default)** | `whisper:small` | ~1 GB | https://huggingface.co/Systran/faster-whisper-small | https://hf-mirror.com/Systran/faster-whisper-small |
+| **Qwen3-ASR 0.6B (Best Offline ZH/EN/Dialects)** | `qwen3-asr:0.6b` | ~2 GB | https://huggingface.co/Qwen/Qwen3-ASR-0.6B | https://hf-mirror.com/Qwen/Qwen3-ASR-0.6B |
+| **Qwen3-ASR 1.7B (High-Accuracy Flagship)** | `qwen3-asr:1.7b` | ~5 GB | https://huggingface.co/Qwen/Qwen3-ASR-1.7B | https://hf-mirror.com/Qwen/Qwen3-ASR-1.7B |
+| **Faster-Whisper small (Lightweight Default)** | `whisper:small` | ~1 GB | https://huggingface.co/Systran/faster-whisper-small | https://hf-mirror.com/Systran/faster-whisper-small |
 | **Faster-Whisper medium** | `whisper:medium` | ~2.5 GB | https://huggingface.co/Systran/faster-whisper-medium | https://hf-mirror.com/Systran/faster-whisper-medium |
 | **Faster-Whisper large-v3-turbo** | `whisper:large-v3-turbo` | ~3.5 GB | https://huggingface.co/mobiuslabsgmbh/faster-whisper-large-v3-turbo | https://hf-mirror.com/mobiuslabsgmbh/faster-whisper-large-v3-turbo |
-| **Qwen3-ASR 0.6B (Strong ZH/EN/Dialects)** | `qwen3-asr:0.6b` | ~2 GB | https://huggingface.co/Qwen/Qwen3-ASR-0.6B | https://hf-mirror.com/Qwen/Qwen3-ASR-0.6B |
-| **Qwen3-ASR 1.7B (High-Accuracy Flagship)** | `qwen3-asr:1.7b` | ~5 GB | https://huggingface.co/Qwen/Qwen3-ASR-1.7B | https://hf-mirror.com/Qwen/Qwen3-ASR-1.7B |
 | **Windows Offline Speech** | `windows:zh-CN` | 0 (CPU) | Built into Windows | Built into Windows |
 
-### 3. Connect Your AI Model
-- Open **Settings → General** and configure **DeepSeek** (`deepseek:deepseek-flash`), **OpenAI**, **Gemini**, **OpenRouter**, **local ChatGPT login**, or any OpenAI-compatible relay (API keys are encrypted locally via Windows DPAPI).
-- **Companion Tools & Resources**:
-  - **Online Utilities**: [veryusefultools.com](https://veryusefultools.com)
-  - **Queqiao AI API Relay**: [queqiaozhongzhuan.top](https://queqiaozhongzhuan.top)
-  - **Everything (Optional Full-Disk Indexer)**: https://www.voidtools.com/downloads/
-- *Optional advanced setup: for fully air-gapped local vision models, Freedive also supports [Ollama](https://ollama.com/download) (`ollama:qwen2.5vl:7b`) and [LM Studio](https://lmstudio.ai/).*
+### 3. Connect Your Main AI Planner ("Brain")
+- Open **Settings → General**, select a vision-capable model, enter your API key (encrypted locally via Windows DPAPI), and keep **Reasoning Effort** at `none` for lowest latency.
+- **Models Verified in Our Live Demos**: **`GPT-6.1 Terra`** and **`DeepSeek V4.1 Flash`** (`deepseek:deepseek-flash`) were the primary desktop planner models tested during development and live demo recordings.
+- Also compatible with **OpenAI**, **DeepSeek**, **Gemini**, **Anthropic**, **OpenRouter**, **local ChatGPT Codex login**, [Ollama](https://ollama.com/download), [LM Studio](https://lmstudio.ai/), and [Everything](https://www.voidtools.com/downloads/) (optional).
+
+---
+
+## Related Links
+
+Independent sites maintained by `@wawo-123` (optional, not required to run Freedive):
+- **Online Utilities**: [veryusefultools.com](https://veryusefultools.com)
+- **Queqiao AI API Relay**: [queqiaozhongzhuan.top](https://queqiaozhongzhuan.top) *(OpenAI-compatible relay; check the site for currently available models — does not yet include every provider such as the full DeepSeek lineup)*
 
 ---
 
