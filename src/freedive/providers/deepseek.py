@@ -11,9 +11,12 @@ import os
 import re
 from typing import AsyncIterator, Sequence
 
+import httpx
+
 from ..redact import redact
 from ._http import sse_json
 from .base import Frame, Message, ProviderError, StreamTiming, ToolSpec
+from .breaker import ProviderCircuitBreaker
 from .openai_compatible import OpenAICompatibleProvider
 
 _COMPLEX_TASK_RE = re.compile(
@@ -45,6 +48,11 @@ class DeepSeekProvider(OpenAICompatibleProvider):
     def __init__(self, model: str, api_key: str | None, base_url: str):
         super().__init__(model, api_key, base_url or "https://api.deepseek.com/v1", vendor="deepseek")
         self._drop_thinking = False
+        self._breaker = ProviderCircuitBreaker()
+
+    def bind_circuit_breaker(self, breaker: ProviderCircuitBreaker) -> None:
+        """Share route health across tasks in one session."""
+        self._breaker = breaker
 
     def headers(self) -> dict[str, str]:
         if not self._key:
@@ -62,14 +70,12 @@ class DeepSeekProvider(OpenAICompatibleProvider):
             p.pop("temperature", None)
             if effort != "none":
                 p["reasoning_effort"] = "low" if effort == "minimal" else effort
-                p["max_tokens"] = max(int(p.get("max_tokens") or 0), 16384)
             return p
         if effort == "none":
             p["thinking"] = {"type": "disabled"}
         else:
             p["thinking"] = {"type": "enabled"}
             p["reasoning_effort"] = "low" if effort == "minimal" else effort
-            p["max_tokens"] = max(int(p.get("max_tokens") or 0), 16384)
             p.pop("temperature", None)
         return p
 
@@ -83,6 +89,10 @@ class DeepSeekProvider(OpenAICompatibleProvider):
     ) -> AsyncIterator[str]:
         if not self.base_url:
             raise ProviderError("no base URL for deepseek")
+        route = f"{self.base_url}/{self.model}"
+        if self._breaker.is_cooling(route):
+            raise ProviderError("DeepSeek is cooling down after recent failures. Try again shortly.")
+        emitted = False
         for attempt in range(2):
             self.timing = StreamTiming()
             body = self.payload(messages, images, max_tokens)
@@ -105,21 +115,29 @@ class DeepSeekProvider(OpenAICompatibleProvider):
                         text = delta.get("content")
                         if text:
                             self.timing.mark_token()
+                            emitted = True
                             yield text
                     usage = ev.get("usage")
                     if usage:
                         self.timing.input_tokens = usage.get("prompt_tokens")
                         self.timing.output_tokens = usage.get("completion_tokens")
+                self._breaker.record_ok(route)
                 self.timing.mark_done()
                 return
             except ProviderError as exc:
                 if (
                     attempt == 0
+                    and not emitted
                     and exc.status in (400, 422)
                     and ("thinking" in body or "reasoning_effort" in body)
                 ):
                     self._drop_thinking = True
                     continue
+                if exc.status in (402, 408, 429) or (exc.status is not None and 500 <= exc.status < 600):
+                    self._breaker.record_error(route, status=exc.status)
+                raise
+            except (httpx.TimeoutException, httpx.NetworkError, httpx.RemoteProtocolError, TimeoutError):
+                self._breaker.record_error(route)
                 raise
 
 

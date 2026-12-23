@@ -200,34 +200,55 @@ def _find_best_input(auto, hwnd: int):
     return best if best_score >= 0 else None
 
 
-def _try_autofocus(auto, hwnd: int, backend=None):
+def _try_autofocus(auto, hwnd: int, backend=None, cancelled=lambda: False):
     candidate = _find_best_input(auto, hwnd)
+
+    def check():
+        if cancelled() or foreground() != hwnd:
+            raise DeliveryError("输入已取消或前台窗口已切换。")
+
+    def matches(node):
+        for _ in range(4):
+            if not node or node.IsPassword:
+                return False
+            if auto.ControlsAreSame(candidate, node):
+                return True
+            node = node.GetParentControl()
+        return False
+
+    check()
     if candidate is None:
         return None
     try:
         candidate.SetFocus()
+    except Exception:
+        pass  # Some browser controls require a verified click.
+    for attempt in range(2):
         for _ in range(6):
             time.sleep(0.015)
+            check()
             focused = auto.GetFocusedControl()
-            if focused and (auto.ControlsAreSame(candidate, focused) or _is_editable_control(focused, hwnd)):
-                return focused
-        if backend is not None:
-            br = candidate.BoundingRectangle
-            cx, cy = (br.left + br.right) / 2.0, (br.top + br.bottom) / 2.0
-            backend.post(OSEvent("mouse_move", x=cx, y=cy))
-            backend.post(OSEvent("mouse_down", x=cx, y=cy, button="left"))
-            backend.post(OSEvent("mouse_up", x=cx, y=cy, button="left"))
-            for _ in range(8):
-                time.sleep(0.025)
-                focused = auto.GetFocusedControl()
-                if focused and (auto.ControlsAreSame(candidate, focused) or _is_editable_control(focused, hwnd)):
+            if focused and focused.IsPassword:
+                raise DeliveryError("密码框不支持语音输入。")
+            if _is_editable_control(focused, hwnd) and focused.HasKeyboardFocus:
+                if matches(focused):
                     return focused
-    except Exception:
-        return None
-    return auto.GetFocusedControl()
+                raise DeliveryError("输入焦点已变化，未输入。")
+        if attempt or backend is None:
+            break
+        br = candidate.BoundingRectangle
+        cx, cy = (br.left + br.right) // 2, (br.top + br.bottom) // 2
+        if not matches(auto.ControlFromPoint(cx, cy)):
+            raise DeliveryError("输入框已移动或被遮挡，未点击。")
+        check()
+        backend.post(OSEvent("mouse_move", x=cx, y=cy))
+        check()
+        backend.post(OSEvent("mouse_down", x=cx, y=cy, button="left"))
+        backend.post(OSEvent("mouse_up", x=cx, y=cy, button="left"))
+    return None
 
 
-def _read(auto, editor, hwnd, *, allow_autofocus: bool = False, backend=None):
+def _read(auto, editor, hwnd, *, allow_autofocus: bool = False, backend=None, cancelled=lambda: False):
     if not hwnd or foreground() != hwnd:
         raise DeliveryError("前台窗口已变化，请点回目标输入框再说。")
     named = editor != "current"
@@ -251,10 +272,12 @@ def _read(auto, editor, hwnd, *, allow_autofocus: bool = False, backend=None):
         return not _is_editable_control(ctrl, hwnd)
 
     field = auto.GetFocusedControl()
+    if field and field.IsPassword:
+        raise DeliveryError("密码框不支持语音输入。")
     anti = _check_anti(field)
     invalid = _is_invalid(field, anti)
     if invalid and allow_autofocus and editor == "current":
-        field = _try_autofocus(auto, hwnd, backend=backend)
+        field = _try_autofocus(auto, hwnd, backend=backend, cancelled=cancelled)
         anti = _check_anti(field)
         invalid = _is_invalid(field, anti)
     if invalid:
@@ -276,15 +299,18 @@ def _read(auto, editor, hwnd, *, allow_autofocus: bool = False, backend=None):
             # Chromium/Win11 multiline editors and web comboboxes may expose an empty or
             # absent ValuePattern even when the text range contains the draft.
             text = pattern.DocumentRange.GetText(-1)
-    if text is None or foreground() != hwnd or not auto.ControlsAreSame(field, auto.GetFocusedControl()):
+    if foreground() != hwnd or not auto.ControlsAreSame(field, auto.GetFocusedControl()):
+        raise DeliveryError("输入焦点已变化，未输入。")
+    if text is None:
         raise NoFocusedInputError("无法确认可编辑的输入框，请先点一下目标文本框。")
     return Field(hwnd, rid, hashlib.sha256(text.encode("utf-8")).digest()), text
 
 
-def bind(intent: Intent, hwnd: int, backend=None) -> Field:
+def bind(intent: Intent, hwnd: int, backend=None, *, cancelled=lambda: False, speculative=False) -> Field:
     import uiautomation as auto
     with auto.UIAutomationInitializerInThread():
-        return _read(auto, intent.editor, hwnd, allow_autofocus=(intent.kind == "type" and intent.editor == "current"), backend=backend)[0]
+        return _read(auto, intent.editor, hwnd, allow_autofocus=(not speculative and not intent.check_edit and intent.kind == "type"
+                     and intent.editor == "current"), backend=backend, cancelled=cancelled)[0]
 
 
 def execute(intent, bound, backend, cancelled):

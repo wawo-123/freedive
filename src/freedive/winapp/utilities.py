@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ctypes
 from dataclasses import dataclass
+import json
 import math
 import os
 from pathlib import Path
@@ -82,6 +83,8 @@ def foreground(kind):
         return None
     cls = g.GetClassName(h)
     pid, exe = _identity(h)
+    if kind == "notepad_append":
+        return Window(h, pid) if exe == "notepad.exe" and cls == "Notepad" else None
     if kind == "calculator":
         if (exe in {"calculatorapp.exe", "calculator.exe", "calc.exe"} or
                 (exe == "applicationframehost.exe" and cls == "ApplicationFrameWindow"
@@ -164,7 +167,7 @@ _CALC_BUTTONS = {
     **{str(i): f"num{i}Button" for i in range(10)},
     "+": "plusButton", "-": "minusButton", "*": "multiplyButton", "/": "divideButton",
     ".": "decimalSeparatorButton", "(": "openParenthesisButton", ")": "closeParenthesisButton",
-    "=": "equalButton",
+    "=": "equalButton", "√": "squareRootButton", "^": "powerButton",
 }
 
 
@@ -213,6 +216,8 @@ def _read_calculator_value(window) -> tuple[str, float | None]:
 def _calculator_result(window, expr, check, *, expected_override: float | None = None):
     from uiautomation import uiautomation as auto
     expected = expected_override if expected_override is not None else instant._safe_eval_math(expr)
+    if expected is None or not math.isfinite(expected):
+        raise Unverified("无法确定计算器预期结果。")
     with auto.UIAutomationInitializerInThread():
         # Native FindFirst avoids walking each calculator button over COM.
         client = auto._AutomationClient.instance().IUIAutomation
@@ -228,7 +233,7 @@ def _calculator_result(window, expr, check, *, expected_override: float | None =
                 number = value.replace(",", "").replace("−", "-").replace(" ", "")
                 try:
                     num_f = float(number)
-                    valid = (expected is None) or math.isclose(num_f, expected, rel_tol=1e-12, abs_tol=1e-14)
+                    valid = math.isclose(num_f, expected, rel_tol=1e-12)
                 except ValueError:
                     num_f, valid = None, False
                 if valid:
@@ -367,6 +372,11 @@ class Steps:
     def _bind(self):
         kind = self.kind
         self.check()
+        if kind == "notepad_append":
+            self.window = foreground(kind)
+            if not self.window:
+                raise Unverified("请先切回记事本。")
+            return
         if kind == "volume":
             return
         if kind in {"replace_search", "close_previous"}:
@@ -443,6 +453,9 @@ class Steps:
             self._bind()
         self.check()
         self.index += 1
+        if self.kind == "notepad_append":
+            post(self.check)
+            return ""
         if self.kind == "volume":
             return _send_volume(self.intent.text)
         if self.kind == "processes":
@@ -462,9 +475,12 @@ class Steps:
                 if line in ("press escape", "press alt+2"):
                     post(self.check)
                 else:
-                    keys = "=" if line == "press return" else self.intent.text
+                    keys = (json.loads(line[5:]) if line.startswith("type ") else
+                            {"press return": "=", "press shift+2": "√", "press y": "^"}.get(line))
+                    if not keys or any(key not in _CALC_BUTTONS for key in keys):
+                        raise Unverified("计算器输入无效，已停止。")
                     _calculator_buttons(self.window, keys, self.check)
-                if line == "press return":
+                if line in ("press return", "press shift+2"):
                     msg, val = _calculator_result(self.window, self.intent.text, self.check)
                     self.calc = CalcContext(self.window, val, time.monotonic())
                     return msg

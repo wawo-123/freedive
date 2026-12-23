@@ -2,17 +2,16 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from io import BytesIO
 import math
 import re
 
 import numpy as np
-from PIL import Image
 
 from ..commands import Command, MUTATING
 
-THUMB_W = 64
-THUMB_H = 36
+from .visual_reuse import thumbnail_cache
+from .visual_reuse import frame_thumbnail as frame_thumbnail
+
 PIXEL_DIFF_THRESHOLD = 8
 CHANGE_RATIO_THRESHOLD = 0.001
 
@@ -22,18 +21,6 @@ class GuardSignal:
     severity: str  # "warn" (steer LLM) | "stop" (hard abort stuck loop)
     reason: str
     message: str
-
-
-def frame_thumbnail(jpeg: bytes) -> np.ndarray | None:
-    """Downsample JPEG frame into a 64x36 uint8 luminance grid for fast dirty-cell diffing."""
-    if not jpeg:
-        return None
-    try:
-        with Image.open(BytesIO(jpeg)) as im:
-            small = im.convert("L").resize((THUMB_W, THUMB_H), Image.Resampling.BILINEAR)
-            return np.asarray(small, dtype=np.int16)
-    except Exception:
-        return None
 
 
 def compare_thumbnails(
@@ -143,6 +130,7 @@ class RunGuard:
         self._no_change_turns = 0
         self._in_turn = False
         self._turn_cmds: list[str] = []
+        self.thumbnail = thumbnail_cache()
         self._recent_turn_sigs: list[tuple[str, ...]] = []
 
     def begin_turn(self) -> None:
@@ -245,8 +233,8 @@ class RunGuard:
         if not mutated:
             return None
         changed, ratio = compare_thumbnails(
-            frame_thumbnail(prev_jpeg) if prev_jpeg else None,
-            frame_thumbnail(next_jpeg) if next_jpeg else None,
+            self.thumbnail(prev_jpeg) if prev_jpeg else None,
+            self.thumbnail(next_jpeg) if next_jpeg else None,
         )
         if changed:
             self._no_change_turns = 0
@@ -281,14 +269,19 @@ def compact_confirmed(confirmed: list[str], *, max_keep: int = 14) -> list[str]:
 
 
 MODAL_RISK_RE = re.compile(
-    r"安全验证|确认支付|请求授权|验证码|确认删除|重新登录|登录过期|是否允许|是否保存|是否删除"
+    r"安全验证|确认支付|请求授权|验证码|确认删除|重新登录|登录过期|是否允许|是否保存|是否删除|"
+    r"\b(?:confirm (?:payment|deletion|purchase)|verification code|security verification|"
+    r"do you want to allow|save changes\?|are you sure you want to delete)", re.I,
 )
 
 
 def detect_risky_modal(elements: object | None) -> str | None:
     """Return the first high-risk modal dialog label detected in an ElementTable or element list."""
-    if not elements:
+    if elements is None:
         return None
+    title_match = MODAL_RISK_RE.search(getattr(elements, "window_title", "") or "")
+    if title_match:
+        return title_match.group(0)
     if hasattr(elements, "elements") and isinstance(elements.elements, dict):
         items = elements.elements.values()
     elif isinstance(elements, dict):

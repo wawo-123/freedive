@@ -180,7 +180,7 @@ _ZH_SEARCH = re.compile(
     r"^(?:再|然后|接着|嗯|呃|啊)?[，,、 ]*"
     r"(?:(?:打开|启动|用|在)?(?:浏览器|谷歌浏览器|火狐浏览器|edge(?:浏览器)?|chrome(?:浏览器)?|firefox(?:浏览器)?)(?:里|中|上)?(?:并|去|来|的)?[，,、 ]*)?"
     r"(?:(?:打开|启动|用|在)?(百度|必应|谷歌|google|bing|baidu|bilibili|b站|哔哩哔哩|知乎|zhihu|github|油管|youtube|淘宝|taobao|京东|jd)(?:里|中|上)?(?:并|去|来|然后)?)?"
-    r"[，,、 ]*(?:再|去)?(?:搜索一下|搜一下|搜一搜|搜索|搜|查询一下|查一下|查一查|查找一下|查找|查询|查)[，,、 ]*(.+)$",
+    r"[，,、 ]*(?:再|去)?(?:搜索一下|搜一下|搜一搜|搜索|搜|查询一下|查一下|查一查|查询)[，,、 ]*(.+)$",
     re.I,
 )
 _EN_SEARCH = re.compile(
@@ -189,7 +189,7 @@ _EN_SEARCH = re.compile(
 )
 _ZH_PAINT_ADD = re.compile(
     r"^(?:在)?(右上角|右上方|左上角|左上方|右下角|右下方|左下角|左下方|正上方|顶部|上面|上方|正下方|底部|下面|下方|右边|右侧|左边|左侧|中间|旁边)[里上]?"
-    r"(?:帮我|给我|请)?(?:再)?(?:加|添|添加|补画|画|绘)(?:一幅|一张|一朵|一只|一个|几只|几滴|几朵|幅|张|朵|只|个)?(.+)$"
+    r"(?:帮我|给我|请)?(?:再)?(?:添加|加|添|补画|画|绘)(?:一幅|一张|一朵|一只|一个|几只|几滴|几朵|幅|张|朵|只|个)?(.+)$"
 )
 _ZH_PAINT_STYLE = re.compile(
     r"^(?:用)?(素描|简笔画|线稿|速写|水墨|国画|油画|水彩)(?:风格)?(?:画|绘制|绘)?(?:一幅|一张|一朵|一只|一个|幅|张|朵|只|个)?(.+)$"
@@ -361,10 +361,49 @@ def _normalize_math_expr(raw: str) -> str | None:
     return s
 
 
+_OPERAND = r"[0-9]{1,16}(?:\.[0-9]{1,15})?"
+
+
+def _scientific_calc(phrase: str) -> Intent | None:
+    body = re.sub(
+        r"^(?:(?:打开|使用|用|在)?(?:计算器|算算题|自算器)(?:里|中)?[，,、\s]*)?"
+        r"(?:帮我|给我)?(?:算一下|计算一下|计算|算|求一下|求)?\s*", "", phrase)
+    if not re.search(r"开根号|开方|平方根|根号|√|次方|幂|\^", body):
+        return None
+    body = _replace_zh_numbers(body)
+    root = re.fullmatch(rf"(?:({_OPERAND})\s*的?\s*(?:开根号|开方|平方根)|(?:根号|√)\s*({_OPERAND}))", body)
+    power = re.fullmatch(rf"({_OPERAND})(?:\s*的\s*|\s+|\s*\^\s*)({_OPERAND})(次方|幂)?", body)
+    lines = ['open "计算器"', 'wait 550']
+    if root:
+        base = root[1] or root[2]
+        expr = '√' + base
+        lines.extend(('press escape', 'type ' + quote(base), 'press shift+2'))
+    elif power and (power[3] or '^' in body):
+        base, exponent = power[1], power[2]
+        expr = base + '^' + exponent
+        lines.extend(('press alt+2', 'wait 120', 'press escape', 'type ' + quote(base),
+                      'press y', 'type ' + quote(exponent), 'press return'))
+    else:
+        return None
+    value = _safe_eval_math(expr)
+    if value is None:
+        return None
+    lines.append('say ' + quote(f'{expr} 等于 {value:.15g}'))
+    return Intent('batch', text=expr, lines=tuple(lines), utility='calculator')
+
+
 def _safe_eval_math(expr: str) -> float | None:
     try:
+        if re.fullmatch(rf"√{_OPERAND}", expr):
+            return math.sqrt(float(expr[1:]))
+        if re.fullmatch(rf"{_OPERAND}\^{_OPERAND}", expr):
+            base, exponent = map(float, expr.split('^'))
+            result = math.pow(base, exponent)
+            if not math.isfinite(result) or (result == 0 and base != 0) or base == exponent == 0:
+                return None
+            return result
         tree = ast.parse(expr, mode="eval")
-    except SyntaxError:
+    except (SyntaxError, OverflowError, ValueError):
         return None
 
     def _ev(node: ast.AST) -> float:
@@ -474,7 +513,9 @@ def calculation(text: str) -> Intent | None:
     phrase = _ZH_POLITE.sub("", text.strip()).rstrip("。！!？? ")
     m = _ZH_CALC.fullmatch(phrase)
     if m:
-        return _calc_batch_intent(m[1])
+        return _calc_batch_intent(m[1]) or _scientific_calc(m[1])
+    if scientific := _scientific_calc(phrase):
+        return scientific
     if re.match(r"^[0-9零〇一二两三四五六七八九十百千万亿]+\s*(?:乘|除|[×÷])", phrase) and re.search(r"[括扩]号", phrase):
         return _calc_batch_intent(phrase)
     return None
@@ -526,6 +567,21 @@ def windows_utility(text: str) -> Intent | None:
                 return Intent("batch", text=term, lines=('open "Everything"', 'type ' + quote(term)),
                               utility="file_search")
     return None
+
+
+def _web_search(query: str, engine: str = "") -> Intent | None:
+    from .redact import redact
+
+    if not query or len(query) > 256 or not query.isprintable() or redact(query) != query:
+        return None
+    if re.search(
+        r"^(?:一下|一搜|一查|索|找|询|for)$|^(?:索框|索栏)"
+        r"|本地|本机|文件夹|我的(?:电脑|文件|文档|下载|照片|邮件)|剪贴板|密码|验证码|密钥|身份证|银行卡|[a-z]:[\\/]|\\\\"
+        r"|^(?:文件|文档|桌面|下载目录)|\.(?:docx?|xlsx?|pdf|txt|pptx?|zip|exe)\b"
+        r"|\b(?:password|passcode|token|clipboard|api[ _-]?key|my files|local files|this pc)\b"
+        r"|然后|接着|并打开|并删除|再打开|回车|[；;]|\bthen\b|\band (?:open|delete|send)\b", query, re.I):
+        return None
+    return Intent("open", text=_search_url(query, engine))
 
 
 def _search_url(query: str, engine: str = "") -> str:
@@ -709,6 +765,19 @@ def question_mode(text: str) -> str:
     return "general_qa"
 
 
+def search_clarification(text: str) -> str:
+    """Keep incomplete searches and sensitive queries out of model fallback."""
+    from .redact import redact
+    phrase = _ZH_POLITE.sub('', text.strip()).strip().rstrip('。！!?？')
+    if re.fullmatch(r'(?:再)?(?:查|查询|搜索|搜)(?:一下)?|search for', phrase, re.I):
+        return '请补充要搜索的内容。'
+    if (_ZH_SEARCH.match(phrase) or _EN_SEARCH.match(phrase) or phrase.startswith('查看')) and (
+            redact(phrase) != phrase or re.search(
+                r'密码|验证码|密钥|身份证|银行卡|\b(?:password|passcode|api[ _-]?key)\b', phrase, re.I)):
+        return '搜索内容可能包含敏感信息，请去掉敏感内容再试。'
+    return ''
+
+
 def app_clarification(text: str) -> str:
     """Keep an uncertain short app name away from both direct launch and planning."""
     if sys.platform != "win32":
@@ -771,8 +840,9 @@ def _match_zh(text: str) -> Intent | None:
     if m:
         engine = m.group(1) or ""
         query = m.group(2).strip(" ：:")
-        if query:
-            return Intent("open", text=_search_url(query, engine))
+        if windows_utility(s) or re.match(r"^(?:搜索框|搜索栏)", s):
+            return None
+        return _web_search(query, engine)
 
     # Voice transcripts frequently insert fillers between the verb and color.
     eyes = re.fullmatch(
@@ -854,7 +924,8 @@ def _match_zh(text: str) -> Intent | None:
         _is_explicit_draw = bool(re.search(r"补画|画|绘", s[m.start():m.start(2)]))
         _looks_like_text = bool(re.match(r"^(?:一行|一句|一段|一条|一层|一列|一句话|行|句|段|文字|字|话|内容|标题|备注|记录|列表|事项|任务)", sub))
         if sub and len(sub) >= 1 and len(sub) <= MAX_PAINT_CHARS:
-            if has_art_prefix or _is_explicit_draw or (not _looks_like_text and _is_paint_foreground()):
+            visual = re.search(rf"(?:{_PAINT_SHAPES}|蝴蝶|云|小花)$", sub)
+            if has_art_prefix or prefix or _is_explicit_draw or (not _looks_like_text and (visual or _is_paint_foreground())):
                 return Intent("paint", text=f"{prefix}add:{reg_kw}:{sub}")
 
     _m_note_add = re.match(
@@ -863,76 +934,19 @@ def _match_zh(text: str) -> Intent | None:
         r"(?:再|继续|又)?(?:记|写|加|添加|记录|补充)(?:一行|一句|一段|一条|一层)[，,：:\s]*(.+)$",
         s,
     )
-    if _m_note_add and not has_art_prefix and not _is_paint_foreground():
+    if _m_note_add and not has_art_prefix and not prefix and foreground_app_family() == "notepad":
         note_text = _m_note_add.group(1).strip()
         if note_text and len(note_text) <= MAX_TYPE_CHARS:
             return Intent(
                 "batch",
                 text=note_text,
+                utility="notepad_append",
                 lines=(
-                    'open "Notepad"',
-                    "wait 150",
                     "press control+end",
                     "press return",
                     "type " + quote(note_text),
                 ),
             )
-
-    _calc_s = re.sub(r"(?:嗯+|呃+|啊+|那个|这个)[，,、\s]*", "", s).strip()
-    _calc_s = re.sub(r"(?:计算一下|算一下|求一下)", "计算", _calc_s)
-    _calc_s = _calc_s.translate(str.maketrans("零一二两三四五六七八九", "01223456789"))
-    _m_sqrt = re.match(
-        r"^(?:打开|用|使用|在)?(?:计算器|算算题|自算器)?(?:里|中)?(?:帮我|给我)?(?:计算一下|算一下|计算|算|求)?\s*"
-        r"(?:(\d+(?:\.\d+)?)\s*(?:的)?\s*(?:开根号|开方|平方根)|(?:根号|√)\s*(\d+(?:\.\d+)?))$",
-        _calc_s,
-    )
-    if _m_sqrt:
-        _num_s = _m_sqrt.group(1) or _m_sqrt.group(2)
-        _val = float(_num_s) ** 0.5
-        _ans = str(int(round(_val))) if abs(_val - round(_val)) < 1e-9 else f"{_val:.6g}"
-        return Intent(
-            "batch",
-            text=f"√{_num_s}",
-            lines=(
-                'open "计算器"',
-                "wait 550",
-                "press escape",
-                "type " + quote(_num_s),
-                "press shift+2",
-                "say " + quote(f"根号 {_num_s} 等于 {_ans}"),
-            ),
-            utility="calculator",
-        )
-
-    _m_pow = re.match(
-        r"^(?:打开|用|使用|在)?(?:计算器|算算题|自算器)?(?:里|中)?(?:帮我|给我)?(?:计算一下|算一下|计算|算|求)?\s*"
-        r"(\d+(?:\.\d+)?)\s*(?:的)?\s*(\d+(?:\.\d+)?)\s*(?:次方|幂)$",
-        _calc_s,
-    )
-    if _m_pow:
-        _base_s, _exp_s = _m_pow.group(1), _m_pow.group(2)
-        try:
-            _val = float(_base_s) ** float(_exp_s)
-            _ans = str(int(round(_val))) if abs(_val - round(_val)) < 1e-9 else f"{_val:.6g}"
-        except OverflowError:
-            _ans = "数值过大"
-        return Intent(
-            "batch",
-            text=f"{_base_s}^{_exp_s}",
-            lines=(
-                'open "计算器"',
-                "wait 550",
-                "press alt+2",
-                "wait 150",
-                "press escape",
-                "type " + quote(_base_s),
-                "press y",
-                "type " + quote(_exp_s),
-                "press return",
-                "say " + quote(f"{_base_s} 的 {_exp_s} 次方等于 {_ans}"),
-            ),
-            utility="calculator",
-        )
 
     m = _ZH_PAINT_STYLE.match(s)
     if m:
@@ -940,7 +954,7 @@ def _match_zh(text: str) -> Intent | None:
         _is_explicit_draw = bool(re.search(r"画|绘制|绘", s[m.end(1):m.start(2)]))
         _is_info_query = bool(re.search(r"(?:的历史|教程|介绍|百科|区别|特点|赏析|起源|发展|知识|技巧|视频|课程)$", s))
         if sub and len(sub) >= 1 and len(sub) <= MAX_PAINT_CHARS and not _is_info_query:
-            if has_art_prefix or _is_explicit_draw or _is_paint_foreground():
+            if has_art_prefix or prefix or _is_explicit_draw or re.search(r"一[张幅朵只个条棵]", s) or _is_paint_foreground():
                 return Intent("paint", text=f"{prefix}{st_kw}{sub}")
 
     m = _ZH_PAINT.match(s)
@@ -1092,8 +1106,8 @@ def foreground_app_family() -> str:
             return "calculator"
         if exe.endswith(("\\chrome.exe", "/chrome.exe", "\\msedge.exe", "/msedge.exe", "\\firefox.exe", "/firefox.exe")):
             return "browser"
-        if any(tok in title for tok in ("notepad", "记事本")):
-            return "notepad"
+        if exe:
+            return "general"
         if any(tok in title for tok in ("chrome", "edge", "firefox", "浏览器")):
             return "browser"
         if any(tok in title for tok in ("calculator", "计算器")):
@@ -1134,8 +1148,7 @@ def match(text: str, *, last_scroll: tuple[float, int, int] | None = None, now: 
     m_en_search = _EN_SEARCH.match(s)
     if m_en_search:
         query = m_en_search.group(1).strip()
-        if query:
-            return Intent("open", text=_search_url(query))
+        return _web_search(query)
     m_en_paint = _EN_PAINT.match(s)
     if m_en_paint:
         subject = m_en_paint.group(1).strip()

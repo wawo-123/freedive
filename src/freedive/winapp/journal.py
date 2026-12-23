@@ -51,7 +51,11 @@ class VoiceTimings:
 
     def append(self, event: str) -> None:
         phase, _, duration = event.partition(" ")
-        if phase not in {"endpoint", "decode", "doubao.setup", "doubao.http", "doubao.audio", "edit.bind", "edit.execute", "voice.first_action",
+        if phase.startswith("doubao.error."):
+            from ..audio.stt import DoubaoASRError
+            if phase.removeprefix("doubao.error.") not in DoubaoASRError.MESSAGES:
+                return
+        elif phase not in {"endpoint", "decode", "doubao.setup", "doubao.http", "doubao.audio", "edit.bind", "edit.execute", "voice.first_action",
                          "voice.confirm", "route.edit", "route.desktop", "route.task", "edit.timeout",
                          "edit.failed", "edit.verified", "edit.prebound"}:
             return

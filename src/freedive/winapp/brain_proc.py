@@ -10,9 +10,24 @@ import sys
 import threading
 import time
 from pathlib import Path
+from urllib.parse import urlsplit
+
+from ..config import _is_loopback
 
 from ..telemetry import PlanLog
 from .secrets import AppSettings, app_data_dir, load_secrets
+
+
+def local_asr_host(settings: AppSettings) -> str | None:
+    if not settings.stt.startswith(("openai-compatible:", "openai:", "groq:")):
+        return None
+    try:
+        url = urlsplit((getattr(settings, "stt_base_url", "") or "").strip())
+        if url.scheme in ("http", "https") and url.port == 8767 and _is_loopback(url.hostname):
+            return url.hostname
+    except ValueError:
+        pass
+    return None
 
 
 def _port_open(host: str, port: int, timeout: float = 0.25) -> bool:
@@ -46,7 +61,8 @@ class BrainProcessManager:
             self.stop()
         if self._closing.is_set():
             return False, "Brain startup cancelled"
-        if "127.0.0.1:8767" in (getattr(settings, "stt_base_url", "") or "") and not _port_open("127.0.0.1", 8767):
+        asr_host = local_asr_host(settings)
+        if asr_host and not _port_open(asr_host, 8767):
             asr_py_raw = os.environ.get("FREEDIVE_ASR_PYTHON", "").strip()
             asr_srv_raw = os.environ.get("FREEDIVE_ASR_SERVER", "").strip()
             asr_py = Path(asr_py_raw) if asr_py_raw else None
@@ -59,7 +75,7 @@ class BrainProcessManager:
                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                     )
                     t_end = time.monotonic() + 8.0
-                    while time.monotonic() < t_end and not _port_open("127.0.0.1", 8767):
+                    while time.monotonic() < t_end and not _port_open(asr_host, 8767):
                         self._closing.wait(0.15)
                 except OSError:
                     pass

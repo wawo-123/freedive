@@ -56,25 +56,16 @@ def is_foreground_elevated_mismatch() -> bool:
         return False
 
 
-def try_background_invoke(control) -> bool:
-    """Invoke a UIA control without moving the physical cursor."""
-    if control is None:
+def try_background_invoke(control, cancelled) -> bool:
+    """False means no invocation was attempted. Never retry ambiguous failures."""
+    pattern = control.GetInvokePattern()
+    if pattern is None:
         return False
-    try:
-        pat = control.GetInvokePattern()
-        if pat is not None:
-            pat.Invoke()
-            return True
-    except Exception:
-        pass
-    try:
-        pat = control.GetSelectionItemPattern()
-        if pat is not None:
-            pat.Select()
-            return True
-    except Exception:
-        pass
-    return False
+    if cancelled():
+        raise InterruptedError('操作已取消')
+    if pattern.Invoke() is False:
+        raise RuntimeError('控件未确认执行，未重复点击')
+    return True
 
 
 def try_background_set_value(control, text: str) -> bool:

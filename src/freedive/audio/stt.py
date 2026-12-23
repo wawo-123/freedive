@@ -96,6 +96,72 @@ class OpenAITranscription:
         return await self.transcribe(pcm, rate, priority="preview")
 
 
+class DoubaoASRError(RuntimeError):
+    MESSAGES = {
+        "missing_key": "请先填写 DOUBAO_ASR_TOKEN（豆包语音 API Key）",
+        "auth": "豆包语音鉴权失败，请检查 API Key 或 App ID 与 Access Token。",
+        "resource": "豆包语音资源不可用，请检查资源 ID、服务开通状态和访问权限。",
+        "quota": "豆包语音额度不足，请检查账户余额和可用额度。",
+        "rate_limit": "豆包语音请求过于频繁，请稍后再试。",
+        "timeout": "豆包语音识别超时，请稍后重试。",
+        "network": "无法连接豆包语音，请检查网络和服务地址。",
+        "server": "豆包语音服务暂时不可用，请稍后重试。",
+        "request": "豆包语音请求被拒绝，请检查识别设置和音频格式。",
+        "response": "豆包语音返回格式异常，请检查服务地址。",
+    }
+
+    def __init__(self, kind: str):
+        self.kind = kind
+        self.retryable = kind in {"timeout", "network", "server", "rate_limit"}
+        super().__init__(self.MESSAGES[kind])
+
+
+def speech_error_message(exc: Exception) -> str:
+    if isinstance(exc, DoubaoASRError):
+        return str(exc)
+    return "语音识别失败，请检查语音识别设置、网络与密钥。"
+
+
+def _doubao_result(resp: httpx.Response) -> str:
+    status = resp.status_code
+    try:
+        data = resp.json()
+    except ValueError:
+        data = None
+    body = data if isinstance(data, dict) else {}
+    hdr = body.get("header")
+    hdr = hdr if isinstance(hdr, dict) else {}
+    codes = (resp.headers.get("x-api-status-code"), hdr.get("code"), body.get("code"))
+    code = next((str(c) for c in codes if c not in (None, "", 0, "0", 20000000, "20000000")), "")
+    if status >= 400 or code:
+        # Use provider hints only for classification. Never echo response data.
+        hint = (resp.headers.get("x-api-message", "") + " " + resp.text[:2048]).lower()
+        if status < 500 and any(x in hint for x in ("silent audio", "audio is silent", "no speech", "静音", "无有效语音")):
+            return ""
+        if status == 401 or code == "401":
+            kind = "auth"
+        elif status == 402 or any(x in hint for x in ("quota", "balance", "余额", "欠费")):
+            kind = "quota"
+        elif status in (403, 404) or code in ("403", "404") or "resource" in hint:
+            kind = "resource"
+        elif status == 429 or code == "429" or "rate limit" in hint:
+            kind = "rate_limit"
+        elif status in (408, 504) or "timeout" in hint:
+            kind = "timeout"
+        elif status >= 500 or code.startswith("55"):
+            kind = "server"
+        elif any(x in hint for x in ("unauthorized", "invalid token", "invalid api key", "鉴权")):
+            kind = "auth"
+        else:
+            kind = "request"
+        raise DoubaoASRError(kind)
+    result = body.get("result")
+    text = result.get("text", body.get("text")) if isinstance(result, dict) else body.get("text")
+    if not isinstance(text, str):
+        raise DoubaoASRError("response")
+    return text.strip()
+
+
 class DoubaoASRTranscription:
     """Volcengine / Doubao BigModel Flash ASR (HTTP v3).
 
@@ -137,7 +203,7 @@ class DoubaoASRTranscription:
 
     async def transcribe(self, pcm: bytes, rate: int) -> str:
         if not self._token:
-            raise RuntimeError("请先填写 DOUBAO_ASR_TOKEN（豆包语音 API Key）")
+            raise DoubaoASRError("missing_key")
         trimmed = _trim_silence_pcm(pcm, rate)
         if not trimmed:
             return ""
@@ -160,23 +226,28 @@ class DoubaoASRTranscription:
             "request": {"model_name": "bigmodel", "enable_itn": True, "enable_punc": True},
         }
         t0 = time.perf_counter()
-        resp = await client(self.base_url).post(
-            self.base_url, headers=headers, json=payload, timeout=httpx.Timeout(30.0)
-        )
-        self.last_ms = (time.perf_counter() - t0) * 1000
-        api_code = resp.headers.get("x-api-status-code", "")
-        api_msg = resp.headers.get("x-api-message", "")
-        if resp.status_code >= 400 or (api_code and api_code != "20000000"):
-            detail = api_msg or _safe_error_text(resp.content, 200)
-            raise RuntimeError(f"Doubao ASR HTTP {resp.status_code} ({api_code or 'err'}): {detail}")
-        data = resp.json()
-        hdr = data.get("header") if isinstance(data, dict) else None
-        if isinstance(hdr, dict) and hdr.get("code") not in (None, 0, 20000000, "20000000"):
-            raise RuntimeError(f"Doubao ASR error {hdr.get('code')}: {hdr.get('message', '')}")
-        result = data.get("result") or {}
-        if isinstance(result, dict) and result.get("text"):
-            return str(result["text"]).strip()
-        return str(data.get("text") or "").strip()
+        try:
+            for attempt in range(2):
+                try:
+                    resp = await client(self.base_url).post(
+                        self.base_url, headers=headers, json=payload, timeout=httpx.Timeout(15.0)
+                    )
+                    return _doubao_result(resp)
+                except httpx.TimeoutException:
+                    error = DoubaoASRError("timeout")
+                except (httpx.NetworkError, httpx.RemoteProtocolError):
+                    error = DoubaoASRError("network")
+                except (httpx.HTTPError, httpx.InvalidURL, UnicodeError):
+                    error = DoubaoASRError("request")
+                except DoubaoASRError as exc:
+                    error = exc
+                if error.kind == "rate_limit" and resp.headers.get("Retry-After"):
+                    raise error from None
+                if attempt or not error.retryable:
+                    raise error from None
+                await asyncio.sleep(0.25)
+        finally:
+            self.last_ms = (time.perf_counter() - t0) * 1000
 
 
 class GeminiTranscription:
@@ -504,14 +575,6 @@ def _filter_whisper_text(text: str) -> str:
 
     s = re.sub(r"^((?:请|帮我|给我)?(?:自由|直接|多轮))运比(?=画|绘)", r"\1运笔", s)
     s = re.sub(r"^((?:请|帮我)?(?:打开|用)?浏览器)[，, ]*(搜索|查询)[，, ]*", r"\1\2", s)
-    try:
-        _skydive_root = os.environ.get("SKYDIVE_CUA_ROOT", "").strip()
-        if _skydive_root and _skydive_root not in sys.path:
-            sys.path.insert(0, _skydive_root)
-        from skydive_cua.asr_corrector import correct_asr_transcript
-        s = correct_asr_transcript(s) or s
-    except Exception:
-        pass
     return s
 
 
@@ -520,7 +583,7 @@ class FasterWhisperTranscription:
 
     # Whisper treats initial_prompt as preceding speech. Avoid complete example
     # commands and keep application-specific vocabulary out of unrelated decoders.
-    _ZH_PROMPT = "简体中文，标点符号。记事本、输入框、浏览器、画图、运笔、时间线、微信、B站、计算器。Vivado、Vitis、MATLAB、Altium、VS Code、PyCharm、GitHub、Chrome、Steam、ChatGPT、Antigravity、DeepSeek。"
+    _ZH_PROMPT = "简体中文，标点符号。记事本、输入框、浏览器、画图、运笔、时间线、微信、B站。Vivado、Vitis、MATLAB、Altium、VS Code、PyCharm、GitHub、Chrome、Steam、ChatGPT、Antigravity、DeepSeek。"
     _EDITOR_PROMPT = "简体中文。在剪映里编辑视频。时间线、播放头、帧、三帧、五帧、剪辑点、关键帧、字幕、片段、预览、片头、片尾。"
 
     _NOTEPAD_PROMPT = (

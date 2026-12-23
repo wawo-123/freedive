@@ -27,6 +27,8 @@ from ..commands import MUTATING, Command, parse_line
 from .. import instant, video
 from ..painter import PAINT_RESUME_S
 from ..audio import notepad
+from ..audio.stt import DoubaoASRError, speech_error_message
+from .brain_proc import local_asr_host
 from ..audio.voice_commands import repair_spoken_command
 from ..audio.speech_guard import broadcast_issue, speech_issue
 from . import focused_edit, task_feedback, utilities, video_editor
@@ -342,7 +344,7 @@ class FreefallWindowsClient:
             return "", ""
         if not resume_request(text) or self._busy:
             if not self._busy and not parse_desktop_task(text):
-                if hint := instant.app_clarification(text):
+                if hint := instant.search_clarification(text) or instant.app_clarification(text):
                     self.cb.on_log("voice_clarify", hint)
                     self._caption("error", hint)
                     self.cb.on_label("Listening")
@@ -710,11 +712,11 @@ class FreefallWindowsClient:
         if n - self._last_meter >= 2:
             self._last_meter = n
             self._caption("meter", volume=level(rms), seconds=n * BLOCK / RATE)
-        # First try at 480 ms. A short window may contain mostly pre-roll.
-        # Recheck the current transcript here because previews finish asynchronously.
+        # Retry short, possibly silent pre-roll sooner until the first words.
         retry = 0 < self._last_preview_frame < 40 and not self._last_partial_text
-        _local_http_asr = "127.0.0.1:8767" in (getattr(self.settings, "stt_base_url", "") or "")
-        if (preview and n - self._last_preview_frame >= (15 if retry else 20 if _local_http_asr else 12)
+        _local_http_asr = local_asr_host(self.settings) is not None
+        interval = (15 if retry else 20) if _local_http_asr else (8 if retry else 12)
+        if (preview and n - self._last_preview_frame >= interval
                 and (self.settings.local_whisper or _local_http_asr) and self.settings.voice_captions):
             self._last_preview_frame = n
             # Snapshot a bounded tail. Audio callbacks never wait for the GPU or Qt.
@@ -723,7 +725,7 @@ class FreefallWindowsClient:
             self._loop.call_soon_threadsafe(self._schedule_preview, self._record_id, _tail, _trunc)
 
     def _schedule_preview(self, record, chunks, truncated):
-        _local_http_asr = "127.0.0.1:8767" in (getattr(self.settings, "stt_base_url", "") or "")
+        _local_http_asr = local_asr_host(self.settings) is not None
         if (record != self._record_id or not self._recording_voice or not self._connected
                 or (self._partial is not None and not self._partial.done())
                 or (not _local_http_asr and (self._whisper is None or self._whisper.device != "cuda"))):
@@ -732,7 +734,7 @@ class FreefallWindowsClient:
 
     async def _preview_voice(self, record, pcm, truncated):
         try:
-            _local_http_asr = "127.0.0.1:8767" in (getattr(self.settings, "stt_base_url", "") or "")
+            _local_http_asr = local_asr_host(self.settings) is not None
             if _local_http_asr:
                 engine = self._client_stt_engine()
                 in_notepad = False
@@ -1253,7 +1255,7 @@ class FreefallWindowsClient:
     @staticmethod
     async def _prebind_edit(edit, window):
         try:
-            return await asyncio.wait_for(asyncio.to_thread(focused_edit.bind, edit, window),
+            return await asyncio.wait_for(asyncio.to_thread(focused_edit.bind, edit, window, speculative=True),
                                           EDIT_BIND_TIMEOUT_S)
         except Exception:
             return None  # A speculative check is optional. The final check is mandatory.
@@ -1264,6 +1266,7 @@ class FreefallWindowsClient:
             self._caption("final", text, hint="正在核对当前输入框")
             self.cb.on_log("progress", "正在核对当前输入框")
             started = time.monotonic()
+            expired = threading.Event()
             try:
                 if (prepared and prepared.field and prepared.field.done() and not prepared.field.cancelled()
                         and prepared.text == text and prepared.record == self._record_id
@@ -1276,7 +1279,11 @@ class FreefallWindowsClient:
                         self._voice_timing("edit.prebound", prepared.field_started)
                 if bound is None:
                     bound = await asyncio.wait_for(
-                        asyncio.to_thread(focused_edit.bind, edit, window, self._backend),
+                        asyncio.to_thread(
+                            focused_edit.bind, edit, window, self._backend,
+                            cancelled=lambda: expired.is_set() or not current() or self.settings.mode != "drive"
+                            or self.settings.allow_drive is not True or time.monotonic() - started >= EDIT_BIND_TIMEOUT_S,
+                        ),
                         EDIT_BIND_TIMEOUT_S,
                     )
             except Exception as exc:
@@ -1301,6 +1308,7 @@ class FreefallWindowsClient:
                     self._voice_error(message)
                 return
             finally:
+                expired.set()
                 self._voice_timing("edit.bind", started)
         if not current():
             return
@@ -1354,7 +1362,9 @@ class FreefallWindowsClient:
                     text = (await stt.transcribe(pcm, RATE)).strip()
             except Exception as exc:
                 if current():
-                    self._voice_error(f"语音识别失败（{type(exc).__name__}: {str(exc)[:120]}），请检查语音识别设置与密钥")
+                    if isinstance(exc, DoubaoASRError):
+                        self._voice_timing(f"doubao.error.{exc.kind}", decode_start)
+                    self._voice_error(speech_error_message(exc))
                 return
             if not current():
                 return
@@ -1608,7 +1618,7 @@ class FreefallWindowsClient:
             self._voice_error("尚未连接到本地 Brain，请稍后再开启实时语音")
             return False
         self._hf_active = True
-        use_vad = bool(self.settings.local_whisper or "127.0.0.1:8767" in (self.settings.stt_base_url or ""))
+        use_vad = bool(self.settings.local_whisper or local_asr_host(self.settings) is not None)
         self._gate = SpeechGate(check_onset=self._submit_vad if use_vad else None)
         self._hf_overrun = False
 
@@ -2607,6 +2617,15 @@ class FreefallWindowsClient:
             from ..act.events import OSEvent
 
             self.cb.on_log("act", f"[UIA] {line} -> {rec.title!r}")
+            if verb == "press" and rec.role == "AXButton" and not bound:
+                def abort_native():
+                    return (cancelled() or not self._connected or self.settings.mode != "drive"
+                            or self.settings.allow_drive is not True)
+                invoked = await asyncio.to_thread(self._uia.still_at_point, rec, invoke_cancelled=abort_native)
+                if invoked is not None:
+                    return {"cmd_id": cmd_id, "ok": invoked, **({} if invoked else {"error": "stale_target"})}
+                if abort_native():
+                    return {"cmd_id": cmd_id, "ok": False, "error": "cancelled"}
             self._backend.post(OSEvent("mouse_move", x=rec.screen_cx, y=rec.screen_cy))
             await asyncio.sleep(0.025)
             if not await asyncio.to_thread(self._uia.still_at_point, rec):
@@ -2630,7 +2649,7 @@ class FreefallWindowsClient:
                     text = m.group(1).replace('\\"', '"').replace("\\n", "\n")
                     await asyncio.sleep(0.05)
                     for i in range(0, len(text), 20):
-                        if cancelled():
+                        if cancelled() or self._foreground() != rec.hwnd:
                             return {"cmd_id": cmd_id, "ok": False, "error": "cancelled"}
                         self._backend.post(OSEvent("unicode", text=text[i : i + 20]))
             return {"cmd_id": cmd_id, "ok": True}

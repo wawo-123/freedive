@@ -127,7 +127,7 @@ def render_normalized(rows: list, *, w=800, h=800, detail=False) -> PaintingPlan
         elif kind in ("polygon", "triangle") and len(pts) >= 3:
             if pts[0] != pts[-1]:
                 pts.append(pts[0])
-        elif kind in ("polyline", "path", "curve") and len(pts) >= 2:
+        elif kind in ("polyline", "path") and len(pts) >= 2:
             pass
         elif kind in ("rect", "rectangle") and len(pts) == 2:
             (x1, y1), (x2, y2) = pts

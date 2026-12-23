@@ -514,7 +514,8 @@ def test_normal_repeated_typing_still_uses_existing_limit_without_drawing():
                                        app_response_timeout_s=0.01)
     brain.cfg.dry_run = False
     result = asyncio.run(brain.run("t"))
-    assert result.status == "stopped" and sum(e.kind == "unicode" for e in backend.posted) == 4
+    assert result.status == "stopped" and sum(e.kind == "unicode" for e in backend.posted) == 1
+    assert sum("skipped: duplicate type" in entry for entry in brain.confirmed) == 3
     assert "hello" not in result.summary and "type" in result.summary
 
 

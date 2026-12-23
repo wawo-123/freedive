@@ -33,7 +33,7 @@ from ..telemetry import Telemetry
 from ..types import Frame
 from .guard import (
     PaintEditGuard, RunGuard, compact_confirmed, compare_thumbnails, detect_risky_modal,
-    frame_thumbnail, simple_window_task,
+    simple_window_task,
 )
 from .prompt import build_context, system_prompt
 
@@ -104,7 +104,12 @@ def same_app(opened: str, front: str) -> bool:
     if a and b and (a in b or b in a):
         return True
     if b in ("finder", "explorer", "file explorer", "文件资源管理器", "资源管理器"):
-        return a in ("finder", "explorer", "file explorer", "文件资源管理器", "资源管理器") or (":" in a or "\\" in a or "/" in a)
+        if "://" in a:
+            return False
+        return (a in {"finder", "explorer", "file explorer", "文件资源管理器", "资源管理器",
+                      "downloads", "desktop", "documents", "pictures", "music", "videos",
+                      "下载", "桌面", "文档", "图片", "音乐", "视频"}
+                or bool(re.match(r"^[a-z]:", a)) or a.startswith(("/", "~", chr(92))))
     return False
 
 
@@ -445,6 +450,19 @@ class Brain:
                 )
                 self._finish_timing(timing)
                 return
+        # Assessment can await a decision while a new dialog appears. Check both
+        # the planner snapshot and the latest UI immediately before posting input.
+        if not self.cfg.guide and not self.cfg.dry_run and cmd.verb in MUTATING:
+            latest = self.elements.for_frame(frame.width, frame.height) if self.elements else None
+            risk = detect_risky_modal(self.table) or detect_risky_modal(latest)
+            if risk:
+                message = f"检测到敏感提示「{risk}」，已停止操作，请手动处理。"
+                timing.extra["verdict"] = "deny"
+                self._finish_timing(timing)
+                self._log("guard_stop", reason="sensitive_modal", message=message)
+                self.killswitch.trigger(message)
+                self.interrupt("sensitive_modal")
+                return
         res = await self.executor.execute(cmd, frame)
         if res.error is None and not self.cfg.dry_run:
             if cmd.verb in ("type", "el_type"):
@@ -618,10 +636,10 @@ class Brain:
         """Run one planner turn. Returns (#commands, stopped_early)."""
         frames = self.ring.latest(self.cfg.frames_per_turn)
         frame = frames[-1]
-        prev_turn_thumb = frame_thumbnail(self._turn_start_jpeg) if self._turn_start_jpeg else None
+        prev_turn_thumb = self._guard.thumbnail(self._turn_start_jpeg) if self._turn_start_jpeg else None
         self._turn_start_jpeg = frame.jpeg
         if turn > 1 and prev_turn_thumb is not None:
-            curr_turn_thumb = frame_thumbnail(frame.jpeg)
+            curr_turn_thumb = self._guard.thumbnail(frame.jpeg)
             changed, _ratio = compare_thumbnails(prev_turn_thumb, curr_turn_thumb)
             if not changed:
                 self.feedback.append(
@@ -1070,6 +1088,7 @@ class Brain:
     async def _run(self, task: str) -> RunResult:
         self.task = task
         self._guard = RunGuard()
+        self._turn_start_jpeg = None
         self._paint_guard.reset()
         self._last_typed_text: str | None = None
         start = self.clock.now()

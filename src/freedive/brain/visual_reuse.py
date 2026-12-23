@@ -2,10 +2,32 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache
 from io import BytesIO
 
 import numpy as np
 from PIL import Image
+
+
+THUMB_W = 64
+THUMB_H = 36
+
+
+def frame_thumbnail(jpeg: bytes) -> np.ndarray | None:
+    """Downsample JPEG frame into a 64x36 uint8 luminance grid for fast dirty-cell diffing."""
+    if not jpeg:
+        return None
+    try:
+        with Image.open(BytesIO(jpeg)) as im:
+            small = im.convert("L").resize((THUMB_W, THUMB_H), Image.Resampling.BILINEAR)
+            return np.asarray(small, dtype=np.int16)
+    except Exception:
+        return None
+
+
+def thumbnail_cache():
+    """Keep only the before/after pair per guard. Never reuse approximate matches."""
+    return lru_cache(maxsize=2)(frame_thumbnail)
 
 
 @dataclass(frozen=True)

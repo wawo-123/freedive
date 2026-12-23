@@ -638,14 +638,8 @@ def open_target(name: str, *, dry_run: bool = False) -> tuple[bool, str]:
             browser_exe = resolve_configured_browser()
             if browser_exe:
                 subprocess.Popen([browser_exe, target], close_fds=True)
-                time.sleep(0.15)
-                _focus_existing_exe(browser_exe)
                 return True, f"Opened {target} in {Path(browser_exe).name}"
             os.startfile(target)  # type: ignore[attr-defined]
-            time.sleep(0.15)
-            for _b in ("chrome.exe", "msedge.exe", "firefox.exe"):
-                if _focus_existing_exe(_b):
-                    break
             return True, f"Opened {target}"
         if kind == "tool":
             _, argv = _SYSTEM_TOOLS[target]

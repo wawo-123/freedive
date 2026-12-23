@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "freedive-win"
-version = "0.1.2"
+version = "0.2.0"
 description = "Freedive for Windows (freedive-win) — voice control, on-screen feedback, and verified desktop actions"
 readme = "README.md"
 license = { file = "LICENSE" }

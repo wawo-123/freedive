@@ -13,7 +13,7 @@ from io import BytesIO
 from PIL import Image
 
 from .. import instant, video
-from ..audio.stt import make_stt
+from ..audio.stt import make_stt, speech_error_message
 from ..audio.speech_guard import speech_issue
 from ..brain import BrainConfig
 from ..commands import PIXELS
@@ -22,6 +22,7 @@ from ..capture.ring import FrameRing
 from ..clock import SessionClock
 from ..decide import Question, get_decider
 from ..providers import get_provider
+from ..providers.breaker import ProviderCircuitBreaker
 from ..tasks import TaskStore
 from ..elements import ElementStore
 from ..types import Frame
@@ -61,6 +62,7 @@ class Session:
         self.cfg = cfg
         self.id = "s_" + uuid.uuid4().hex
         self.clock = SessionClock()
+        self._provider_breaker = ProviderCircuitBreaker()
         self.ring = FrameRing(cfg.ring_size)
         self.speech_screens = SpeechScreens()
         self.tasks = TaskStore()
@@ -283,9 +285,10 @@ class Session:
                 self._stt = make_stt(self.cfg.stt, self.cfg)
             text = await self._stt.transcribe(pcm, 24000)
         except Exception as exc:
-            self.last_error = f"{type(exc).__name__}: {exc}"[:300]  # local only, for logs and benches
+            message = speech_error_message(exc)
+            self.last_error = f"{type(exc).__name__}: {message}"
             await self.label("Listening")
-            await self.emit("error", code="audio", message=f"语音识别失败: {exc}"[:200])
+            await self.emit("error", code="audio", message=message)
             return
 
         heard = text.strip()
@@ -519,8 +522,13 @@ class Session:
         sink = WireSink(self, scripted=planning and scripted(provider or cfg.provider))
         sink.held.keys = list(self.state.get("held", []))
         guide = self.mode == "guide"
+        if model is None:
+            model = get_provider(provider or cfg.provider, cfg)
+            bind_breaker = getattr(model, "bind_circuit_breaker", None)
+            if callable(bind_breaker):
+                bind_breaker(self._provider_breaker)
         b = SessionBrain(
-            provider=model or get_provider(provider or cfg.provider, cfg),
+            provider=model,
             decider=decision,
             ring=self.ring,
             executor=sink,
@@ -625,6 +633,10 @@ class Session:
         if not text.strip():
             raise ValueError("empty task")
         self.validate_mode(mode or self.mode)
+        if not editor and not routine and (hint := instant.search_clarification(text)):
+            await self.emit("error", code="search_clarify", message=hint)
+            await self.label("Listening")
+            return
         annotation = instant.screen_annotation(text) if not editor and not routine else ""
         if annotation == "clear" and "ink" in self.capabilities:
             await self.emit("ink.draw", shape="clear", params={}, color="#38bdf8", ttl_ms=0)

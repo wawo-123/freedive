@@ -127,7 +127,7 @@ class EchoFilter:
         samples = np.frombuffer(mic, dtype="<i2")
         if samples.size == 960:
             samples = self.hpf.process(samples)
-            mic = samples.tobytes()
+            # Keep the original bytes on quiet playback. Advance filter state for the next echo tail.
         # A quiet WASAPI endpoint can stop delivering packets altogether.
         # Keep the render/capture clocks moving through the remaining echo.
         count = len(self.pending)

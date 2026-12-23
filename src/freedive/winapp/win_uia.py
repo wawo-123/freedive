@@ -193,7 +193,7 @@ class WindowsUIASnapshot:
         return payload
 
     @staticmethod
-    def still_at_point(record: UIAElementRecord) -> bool:
+    def still_at_point(record: UIAElementRecord, *, invoke_cancelled=None) -> bool | None:
         """Hit-test the cached control on the current desktop before mouse down."""
         try:
             import uiautomation as auto
@@ -207,14 +207,23 @@ class WindowsUIASnapshot:
                         return False
                     if tuple(ctrl.GetRuntimeId()) == record.runtime_id:
                         rect = ctrl.BoundingRectangle
-                        return (record.role == _ROLE_MAP.get(ctrl.ControlTypeName)
+                        valid = (record.role == _ROLE_MAP.get(ctrl.ControlTypeName)
                                 and record.title == (ctrl.Name or "").strip()[:120]
                                 and abs((rect.left + rect.right) / 2 - record.screen_cx) <= 1
                                 and abs((rect.top + rect.bottom) / 2 - record.screen_cy) <= 1
                                 and ctrl.GetTopLevelControl().NativeWindowHandle == record.hwnd
                                 and win32gui.GetForegroundWindow() == record.hwnd)
+                        if not valid or invoke_cancelled is None:
+                            return valid
+                        from ..act.bg_uia import try_background_invoke
+                        # Only an absent pattern permits a physical fallback.
+                        return True if try_background_invoke(ctrl, lambda: (
+                            invoke_cancelled() or win32gui.GetForegroundWindow() != record.hwnd
+                        )) else None
                     ctrl = ctrl.GetParentControl()
         except Exception:
+            if invoke_cancelled is not None:
+                raise
             return False
         return False
 
