@@ -6,7 +6,7 @@ A **Windows community port (`freedive-win`)** built on [walidboulanouar/freefall
 
 ## Quick Start
 
-1. **Desktop App (Recommended)**: Double-click `start_freedive.bat` (or install `Freedive-Windows-0.1.2-x64.msi`), or run:
+1. **Desktop App (Recommended)**: Double-click `start_freedive.bat` (or install `Freedive-Windows-0.2.0-x64.msi`), or run:
    ```powershell
    uv run freedive-app
    ```
@@ -156,6 +156,13 @@ python scripts/windows_probe.py
 | Companion overlay | PySide6 click-through overlay (state pill, captions, Guide highlights, confirmation pill; uses `WDA_EXCLUDEFROMCAPTURE` by default to prevent self-capture — set `FREEDIVE_ALLOW_CAPTURE=1` to include it in screen recordings) |
 | Speech output (TTS) | Switchable local Windows SAPI5 voices (`tts.py`) with rate & preview, plus OpenAI-compatible neural TTS with automatic offline fallback; instant voice barge-in |
 | Secrets | Windows DPAPI (`CryptProtectData`), passed to the Brain only via subprocess env vars |
+
+### v0.2.0 Reliability & Hardening
+- **Speech reliability**: Typed Doubao Seed-ASR 2.0 errors (key/quota/rate-limit/timeout/network/server), one silent retry on transient failures, accurate user-facing messages instead of blaming keys; sanitized timing diagnostics without user text or secrets.
+- **Desktop action safety**: Fixed browser URL open stealing focus from another browser; UIA buttons prefer native `InvokePattern` and fall back to mouse clicks only when unsupported, verifying foreground window and cancellation; pre-bound input checks no longer steal focus and password fields are never auto-clicked.
+- **Safer local routing & privacy**: Blocks sensitive/incomplete search phrases from hitting a web engine or model; adds verified native Calculator square-root/power; conditional append-to-Notepad only fires when Notepad is foreground; painting commands no longer hijack Notepad.
+- **Model & visual guards**: DeepSeek circuit breaker cools down on 402/429/repeated network failures; sensitive modal dialogs (pay/delete/verification/allow) are hard-stopped before execution; reusable thumbnails with stale-screen hints.
+- **Self-contained**: Removed external Skydive dependency; restored Whisper preview cadence and small-shape validation; silent playback preserves original microphone bytes.
 
 ### v0.1.2 Highlights
 - **Browser Input Autofocus & Visual Fallback**: Recognizes deep editable web `ComboBoxControl` search boxes (e.g. Google Search homepage) while ignoring top address bars; automatically falls back to visual click-and-type when a browser `WebView` does not expose inner DOM nodes to UIA; routes live weather/stock/exchange queries out of offline Q&A.

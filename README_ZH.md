@@ -115,7 +115,7 @@
 ## 快速开始
 
 ### 1. 安装与启动
-- **独立安装包（推荐）**：前往 [Releases](https://github.com/wawo-123/freedive/releases) 下载 `Freedive-Windows-0.1.2-x64.msi` 并双击安装（内置独立 Python 3.13 运行时，无需预装开发环境）。
+- **独立安装包（推荐）**：前往 [Releases](https://github.com/wawo-123/freedive/releases) 下载 `Freedive-Windows-0.2.0-x64.msi` 并双击安装（内置独立 Python 3.13 运行时，无需预装开发环境）。
 - **源码运行**：
   ```powershell
   git clone https://github.com/wawo-123/freedive.git
