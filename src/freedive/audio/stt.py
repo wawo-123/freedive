@@ -68,13 +68,18 @@ class OpenAITranscription:
         self.base_url = base_url
         self.last_ms = 0.0
 
-    async def transcribe(self, pcm: bytes, rate: int) -> str:
+    async def transcribe(self, pcm: bytes, rate: int, *, priority: str = "final") -> str:
         if not self._key and self.vendor not in KEYLESS_VENDORS:
             raise RuntimeError(f"no API key for STT {self.name}")
+        headers: dict[str, str] = {}
+        if self._key:
+            headers["authorization"] = f"Bearer {self._key}"
+        if priority == "preview":
+            headers["X-Skydive-Priority"] = "preview"
         t0 = time.perf_counter()
         resp = await client(self.base_url).post(
             f"{self.base_url}/audio/transcriptions",
-            headers={"authorization": f"Bearer {self._key}"} if self._key else {},
+            headers=headers,
             data={"model": self.model, "response_format": "json"},
             files={"file": ("audio.wav", pcm_to_wav(pcm, rate), "audio/wav")},
             timeout=httpx.Timeout(30.0),
@@ -82,7 +87,13 @@ class OpenAITranscription:
         self.last_ms = (time.perf_counter() - t0) * 1000
         if resp.status_code >= 400:
             raise RuntimeError(f"STT HTTP {resp.status_code}: {resp.text[:200]}")
-        return (resp.json().get("text") or "").strip()
+        data = resp.json()
+        if data.get("skipped"):
+            return ""
+        return (data.get("text") or "").strip()
+
+    async def preview(self, pcm: bytes, rate: int) -> str:
+        return await self.transcribe(pcm, rate, priority="preview")
 
 
 class DoubaoASRTranscription:
@@ -492,7 +503,16 @@ def _filter_whisper_text(text: str) -> str:
         s = re.sub(r"([红橙黄绿青蓝紫粉黑白灰金银]色?)相见(?=的)", r"\1相间", s)
 
     s = re.sub(r"^((?:请|帮我|给我)?(?:自由|直接|多轮))运比(?=画|绘)", r"\1运笔", s)
-    return re.sub(r"^((?:请|帮我)?(?:打开|用)?浏览器)[，, ]*(搜索|查询)[，, ]*", r"\1\2", s)
+    s = re.sub(r"^((?:请|帮我)?(?:打开|用)?浏览器)[，, ]*(搜索|查询)[，, ]*", r"\1\2", s)
+    try:
+        _skydive_root = os.environ.get("SKYDIVE_CUA_ROOT", "").strip()
+        if _skydive_root and _skydive_root not in sys.path:
+            sys.path.insert(0, _skydive_root)
+        from skydive_cua.asr_corrector import correct_asr_transcript
+        s = correct_asr_transcript(s) or s
+    except Exception:
+        pass
+    return s
 
 
 class FasterWhisperTranscription:
@@ -500,7 +520,7 @@ class FasterWhisperTranscription:
 
     # Whisper treats initial_prompt as preceding speech. Avoid complete example
     # commands and keep application-specific vocabulary out of unrelated decoders.
-    _ZH_PROMPT = "简体中文，标点符号。记事本、输入框、浏览器、画图、运笔、时间线。ChatGPT、Antigravity、DeepSeek Harness。"
+    _ZH_PROMPT = "简体中文，标点符号。记事本、输入框、浏览器、画图、运笔、时间线、微信、B站、计算器。Vivado、Vitis、MATLAB、Altium、VS Code、PyCharm、GitHub、Chrome、Steam、ChatGPT、Antigravity、DeepSeek。"
     _EDITOR_PROMPT = "简体中文。在剪映里编辑视频。时间线、播放头、帧、三帧、五帧、剪辑点、关键帧、字幕、片段、预览、片头、片尾。"
 
     _NOTEPAD_PROMPT = (

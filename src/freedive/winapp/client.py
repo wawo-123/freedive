@@ -371,6 +371,12 @@ class FreefallWindowsClient:
         self._drop_followup()
         raw_text = text.strip()
         if not instant.focused_edit(raw_text) and not antigravity_message(raw_text):
+            if learned := custom_vocab.learn_vocab_entry(raw_text):
+                sp, tg = learned
+                msg = f"已记住自定义词汇：「{sp}」→「{tg}」"
+                self.cb.on_log("voice", msg)
+                self._caption("final", msg)
+                return
             mapped, hits = custom_vocab.apply_vocab(raw_text)
             if hits:
                 self.cb.on_log("voice", f"自定义词汇替换 · {mapped}")
@@ -707,22 +713,31 @@ class FreefallWindowsClient:
         # First try at 480 ms. A short window may contain mostly pre-roll.
         # Recheck the current transcript here because previews finish asynchronously.
         retry = 0 < self._last_preview_frame < 40 and not self._last_partial_text
-        if (preview and n - self._last_preview_frame >= (8 if retry else 12)
-                and self.settings.local_whisper and self.settings.voice_captions):
+        _local_http_asr = "127.0.0.1:8767" in (getattr(self.settings, "stt_base_url", "") or "")
+        if (preview and n - self._last_preview_frame >= (15 if retry else 20 if _local_http_asr else 12)
+                and (self.settings.local_whisper or _local_http_asr) and self.settings.voice_captions):
             self._last_preview_frame = n
             # Snapshot a bounded tail. Audio callbacks never wait for the GPU or Qt.
-            self._loop.call_soon_threadsafe(self._schedule_preview, self._record_id, chunks[-250:], n > 250)
+            _tail = chunks[-125:] if _local_http_asr else chunks[-250:]
+            _trunc = (n > 125) if _local_http_asr else (n > 250)
+            self._loop.call_soon_threadsafe(self._schedule_preview, self._record_id, _tail, _trunc)
 
     def _schedule_preview(self, record, chunks, truncated):
+        _local_http_asr = "127.0.0.1:8767" in (getattr(self.settings, "stt_base_url", "") or "")
         if (record != self._record_id or not self._recording_voice or not self._connected
                 or (self._partial is not None and not self._partial.done())
-                or self._whisper is None or self._whisper.device != "cuda"):
+                or (not _local_http_asr and (self._whisper is None or self._whisper.device != "cuda"))):
             return
         self._partial = asyncio.create_task(self._preview_voice(record, b"".join(chunks), truncated))
 
     async def _preview_voice(self, record, pcm, truncated):
         try:
-            engine, in_notepad = self._speech_engine(self._whisper, trial=self._ptt_active and self._trial)
+            _local_http_asr = "127.0.0.1:8767" in (getattr(self.settings, "stt_base_url", "") or "")
+            if _local_http_asr:
+                engine = self._client_stt_engine()
+                in_notepad = False
+            else:
+                engine, in_notepad = self._speech_engine(self._whisper, trial=self._ptt_active and self._trial)
             text = await engine.preview(pcm, RATE)
             if in_notepad and not truncated:
                 text, _ = notepad.interpret(text)
@@ -1435,6 +1450,13 @@ class FreefallWindowsClient:
                     return
                 text, reply = notepad.interpret(heard)
             if not reply and not in_notepad and not instant.focused_edit(text) and not antigravity_message(text):
+                if learned := custom_vocab.learn_vocab_entry(text):
+                    sp, tg = learned
+                    msg = f"已记住自定义词汇：「{sp}」→「{tg}」"
+                    self.cb.on_log("voice", msg)
+                    self._caption("final", msg)
+                    self.cb.on_label("Listening")
+                    return
                 mapped, _ = custom_vocab.apply_vocab(text)
                 text = repair_spoken_command(mapped)
                 if not stop and focused_edit.is_paint(window or self._foreground()):
@@ -1586,7 +1608,8 @@ class FreefallWindowsClient:
             self._voice_error("尚未连接到本地 Brain，请稍后再开启实时语音")
             return False
         self._hf_active = True
-        self._gate = SpeechGate(check_onset=self._submit_vad if self.settings.local_whisper else None)
+        use_vad = bool(self.settings.local_whisper or "127.0.0.1:8767" in (self.settings.stt_base_url or ""))
+        self._gate = SpeechGate(check_onset=self._submit_vad if use_vad else None)
         self._hf_overrun = False
 
         idle_frames = silent_frames = 0
@@ -1624,7 +1647,7 @@ class FreefallWindowsClient:
                                   hint="silent" if silent_frames == 50 else "")
                 return
             silent_frames = 0
-            if state == "speech" and self.settings.local_whisper:
+            if state == "speech" and use_vad:
                 gate.check_tail(rms, self._submit_vad)
             if state == "start":
                 # Full-duplex TTS barge-in: stop our own speech immediately once near-end voice starts.

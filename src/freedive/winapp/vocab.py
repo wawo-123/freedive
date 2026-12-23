@@ -129,3 +129,34 @@ def apply_vocab(text: str, entries: list[VocabEntry] | None = None) -> tuple[str
 
     result = rx.sub(_sub, text)
     return result, applied
+
+
+_LEARN_VOCAB_RE = re.compile(
+    r"^(?:请帮我|帮我|请)?(?:记住|以后|下次)[，,\s]*把\s*[「“\"']?([^「」“”\"'，,。！？!\n]{1,24}?)[」”\"']?\s*"
+    r"(?:改成|换成|识别成|纠正为|纠正成|映射成|对应成|当作)\s*[「“\"']?([^「」“”\"'，,。！？!\n]{1,32}?)[」”\"']?[。！!]?$",
+    re.I,
+)
+
+
+def parse_learn_command(text: str) -> tuple[str, str] | None:
+    """Parse spoken teaching phrases like '记住把自算器改成计算器'."""
+    if not isinstance(text, str):
+        return None
+    m = _LEARN_VOCAB_RE.match(text.strip())
+    if not m:
+        return None
+    sp, tg = m.group(1).strip(), m.group(2).strip()
+    if not sp or not tg or sp.casefold() == tg.casefold():
+        return None
+    return sp, tg
+
+
+def learn_vocab_entry(text: str, path: Path | None = None) -> tuple[str, str] | None:
+    """If text is a voice-teaching command, persist it to custom_vocab.json and return (spoken, target)."""
+    pair = parse_learn_command(text)
+    if pair is None:
+        return None
+    sp, tg = pair
+    entries = load_vocab(path)
+    save_vocab(upsert_entry(entries, sp, tg), path)
+    return sp, tg

@@ -27,6 +27,33 @@ def warm_audio():
         pass  # open_stream reports unavailable drivers when recording starts
 
 
+class ContinuousHighPassFilter:
+    """Sample-continuous 1-pole IIR high-pass filter (~85Hz @ 24kHz) removing fan rumble/DC with zero click."""
+
+    def __init__(self, alpha: float = 0.978) -> None:
+        self.alpha = float(alpha)
+        self._prev_x = 0.0
+        self._prev_y = 0.0
+
+    def process(self, x: np.ndarray) -> np.ndarray:
+        if x.size == 0:
+            return x
+        f = x.astype(np.float32, copy=False)
+        out = np.empty_like(f)
+        a = self.alpha
+        px = self._prev_x
+        py = self._prev_y
+        for i in range(f.size):
+            xi = float(f[i])
+            yi = a * (py + xi - px)
+            out[i] = yi
+            px = xi
+            py = yi
+        self._prev_x = px
+        self._prev_y = py
+        return np.clip(out, -32768.0, 32767.0).astype("<i2")
+
+
 class EchoFilter:
     """The render callback only queues bytes. All DSP runs on the mic thread."""
 
@@ -45,6 +72,7 @@ class EchoFilter:
         self.history = np.zeros(4800, dtype=np.float32)  # 400 ms at 12 kHz
         self.tail = 0
         self.speech_tail = 0
+        self.hpf = ContinuousHighPassFilter(alpha=0.978)  # ~85Hz @ 24kHz
 
     @property
     def active_playback(self) -> bool:
@@ -95,6 +123,11 @@ class EchoFilter:
         return similarity > 0.90 or (similarity > 0.65 and remaining < 0.09 * power)
 
     def process(self, mic: bytes) -> bytes:
+        # Remove sub-85Hz laptop fan rumble / DC offset continuously before VAD & WebRTC AEC.
+        samples = np.frombuffer(mic, dtype="<i2")
+        if samples.size == 960:
+            samples = self.hpf.process(samples)
+            mic = samples.tobytes()
         # A quiet WASAPI endpoint can stop delivering packets altogether.
         # Keep the render/capture clocks moving through the remaining echo.
         count = len(self.pending)
@@ -108,7 +141,6 @@ class EchoFilter:
         else:
             self.tail -= 1
 
-        samples = np.frombuffer(mic, dtype="<i2")
         if samples.size != 960:
             raise ValueError("unexpected microphone frame length")
         # Send any initial render lead before the regular four capture frames.

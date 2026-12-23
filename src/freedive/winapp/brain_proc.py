@@ -46,12 +46,29 @@ class BrainProcessManager:
             self.stop()
         if self._closing.is_set():
             return False, "Brain startup cancelled"
+        if "127.0.0.1:8767" in (getattr(settings, "stt_base_url", "") or "") and not _port_open("127.0.0.1", 8767):
+            asr_py_raw = os.environ.get("FREEDIVE_ASR_PYTHON", "").strip()
+            asr_srv_raw = os.environ.get("FREEDIVE_ASR_SERVER", "").strip()
+            asr_py = Path(asr_py_raw) if asr_py_raw else None
+            asr_srv = Path(asr_srv_raw) if asr_srv_raw else None
+            if asr_py is not None and asr_srv is not None and asr_py.is_file() and asr_srv.is_file():
+                try:
+                    subprocess.Popen(
+                        [str(asr_py), str(asr_srv)],
+                        cwd=str(asr_srv.parent),
+                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                    )
+                    t_end = time.monotonic() + 8.0
+                    while time.monotonic() < t_end and not _port_open("127.0.0.1", 8767):
+                        self._closing.wait(0.15)
+                except OSError:
+                    pass
         if not settings.auto_start_brain:
             if _port_open(settings.brain_host, settings.brain_port):
                 return True, f"Connected to external brain at {settings.brain_url}"
             return False, f"Auto-start is off and nothing is listening on {settings.brain_host}:{settings.brain_port}"
 
-        if settings.brain_host in ("127.0.0.1", "localhost", "::1") and settings.brain_port == 8765:
+        if settings.brain_host in ("127.0.0.1", "localhost", "::1") and settings.brain_port > 0:
             # Snapshot sizes once. Never read old sessions to find the latest one.
             try:
                 for path in (self.log_path.parent / "runs").glob("s_*.jsonl"):

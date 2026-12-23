@@ -278,3 +278,40 @@ def compact_confirmed(confirmed: list[str], *, max_keep: int = 14) -> list[str]:
     if failures:
         summary.append(f"[Last earlier failure: {failures[-1][:140]}]")
     return summary + recent
+
+
+MODAL_RISK_RE = re.compile(
+    r"安全验证|确认支付|请求授权|验证码|确认删除|重新登录|登录过期|是否允许|是否保存|是否删除"
+)
+
+
+def detect_risky_modal(elements: object | None) -> str | None:
+    """Return the first high-risk modal dialog label detected in an ElementTable or element list."""
+    if not elements:
+        return None
+    if hasattr(elements, "elements") and isinstance(elements.elements, dict):
+        items = elements.elements.values()
+    elif isinstance(elements, dict):
+        items = elements.values()
+    else:
+        try:
+            items = iter(elements)  # type: ignore[arg-type]
+        except TypeError:
+            return None
+    for el in items:
+        if isinstance(el, dict):
+            label = " ".join(
+                str(el.get(k, "") or "")
+                for k in ("name", "title", "label", "placeholder", "value")
+            ).strip()
+        else:
+            label = " ".join(
+                str(getattr(el, k, "") or "")
+                for k in ("name", "title", "label", "placeholder", "value")
+            ).strip()
+        if not label:
+            continue
+        m = MODAL_RISK_RE.search(label)
+        if m:
+            return m.group(0)
+    return None

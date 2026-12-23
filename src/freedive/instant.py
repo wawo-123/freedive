@@ -130,13 +130,14 @@ _ZH_SHORTCUTS = {
     "聚焦地址栏": "control+l", "刷新页面": "control+r", "刷新": "f5",
     "页内查找": "control+f", "上一页": "pageup", "下一页": "pagedown",
     "回到顶部": "control+home", "回到底部": "control+end",
-    "显示桌面": "win+d", "最小化所有窗口": "win+d", "回到桌面": "win+d",
+    "显示桌面": "win+d", "最小化所有窗口": "win+d", "回到桌面": "win+d", "返回桌面": "win+d",
     "区域截图": "win+shift+s", "截屏": "win+shift+s", "截图": "win+shift+s",
     "打开剪贴板": "win+v", "剪贴板历史": "win+v", "查看剪贴板": "win+v",
     "打开操作中心": "win+a", "打开快捷设置": "win+a", "打开通知中心": "win+n",
     "左分屏": "win+left", "分屏到左边": "win+left", "窗口靠左": "win+left",
     "右分屏": "win+right", "分屏到右边": "win+right", "窗口靠右": "win+right",
-    "最大化窗口": "win+up", "最小化窗口": "win+down",
+    "最大化窗口": "win+up", "最大化": "win+up", "最小化窗口": "win+down", "最小化": "win+down",
+    "关闭窗口": "alt+f4", "关掉窗口": "alt+f4", "锁屏": "win+l", "锁定屏幕": "win+l",
 }
 _ZH_NAV_NAMES = {
     "设置": ("设置", "settings"), "settings": ("settings", "设置"),
@@ -154,13 +155,14 @@ _ZH_BROWSER_SITE = re.compile(
     r"^(?:(?:再|然后)?(?:打开|启动|用|在|切到|切换到)?(?:一下|我的|那个|这个)?(?:浏览器|edge(?:浏览器)?|chrome(?:浏览器)?|谷歌浏览器|firefox(?:浏览器)?|火狐(?:浏览器)?)"
     r"[，,、\s]*(?:并|并且|然后|接着|再|去|来|顺便)*[，,、\s]*(?:在(?:里面|里|其中|上面)|里面|里|中)?[，,、\s]*"
     r"(?:进入到?|打开|访问|跳转到?|前往|上|去|到)[到]?[，,、\s]*(?:一下)?)"
-    r"(bilibili|b站|哔哩哔哩|比利比利|github|baidu|百度|bing|必应|google|谷歌|youtube|油管|zhihu|知乎|weibo|微博|douyin|抖音|taobao|淘宝|jd|京东|https?://\S+)$",
+    r"(bilibili|b站|哔哩哔哩|比利比利|github|baidu|百度网站|百度网志|百度网页|百度|bing|必应|google|谷歌|youtube|油管|zhihu|知乎|weibo|微博|douyin|抖音|taobao|淘宝|jd|京东|https?://\S+)$",
     re.I,
 )
 _ZH_SITE_URLS: dict[str, str] = {
     "bilibili": "https://www.bilibili.com", "b站": "https://www.bilibili.com",
     "哔哩哔哩": "https://www.bilibili.com", "比利比利": "https://www.bilibili.com",
     "github": "https://github.com", "baidu": "https://www.baidu.com", "百度": "https://www.baidu.com",
+    "百度网站": "https://www.baidu.com", "百度网志": "https://www.baidu.com", "百度网页": "https://www.baidu.com",
     "bing": "https://www.bing.com", "必应": "https://www.bing.com",
     "google": "https://www.google.com", "谷歌": "https://www.google.com",
     "youtube": "https://www.youtube.com", "油管": "https://www.youtube.com",
@@ -175,9 +177,10 @@ _ZH_SITE_URLS: dict[str, str] = {
     "queqiaozhongzhuan": "https://queqiaozhongzhuan.top", "queqiaozhongzhuan.top": "https://queqiaozhongzhuan.top",
 }
 _ZH_SEARCH = re.compile(
-    r"^(?:(?:打开|启动|用|在)?(?:浏览器|谷歌浏览器|火狐浏览器|edge(?:浏览器)?|chrome(?:浏览器)?|firefox(?:浏览器)?)(?:并|去|来|的)?[，,、 ]*)?"
+    r"^(?:再|然后|接着|嗯|呃|啊)?[，,、 ]*"
+    r"(?:(?:打开|启动|用|在)?(?:浏览器|谷歌浏览器|火狐浏览器|edge(?:浏览器)?|chrome(?:浏览器)?|firefox(?:浏览器)?)(?:里|中|上)?(?:并|去|来|的)?[，,、 ]*)?"
     r"(?:(?:打开|启动|用|在)?(百度|必应|谷歌|google|bing|baidu|bilibili|b站|哔哩哔哩|知乎|zhihu|github|油管|youtube|淘宝|taobao|京东|jd)(?:里|中|上)?(?:并|去|来|然后)?)?"
-    r"[，,、 ]*(?:搜索一下|搜一下|搜一搜|搜索|查询一下|查一下|查一查|查找一下|查找|查询)[，,、 ]*(.+)$",
+    r"[，,、 ]*(?:再|去)?(?:搜索一下|搜一下|搜一搜|搜索|搜|查询一下|查一下|查一查|查找一下|查找|查询|查)[，,、 ]*(.+)$",
     re.I,
 )
 _EN_SEARCH = re.compile(
@@ -219,7 +222,7 @@ _ZH_PAINT_MODE = re.compile(
     r"^(?:请|帮我|给我)?用?(直接运笔|自由运笔|多轮运笔|不用模板|不生图|不要参考图|不用参考图|参考图|几何模板)[，,、。\s]*"
 )
 _ZH_CALC = re.compile(
-    r"^(?:(?:打开|启动|用|使用)?(?:一下|我的)?计算器(?:软件|程序|工具)?[，,、：:\s]*(?:然后|并|帮我|给我|来|去)?)?"
+    r"^(?:(?:打开|启动|用|使用|来)?(?:一下|我的)?计算器(?:软件|程序|工具)?[，,、：:\s]*(?:然后|并|帮我|给我|来|去)?)?"
     r"(?:帮我|给我|请)?(?:再|接着)?(?:计算一下|计算|算一下|算一算|算下|算)[，,、：:\s]*"
     r"(.+?)(?:等于多少|等于几|是多少|等于)?(?:[，,、\s]*(?:用|使用)计算器(?:算|计算)?)?$"
 )
@@ -228,7 +231,7 @@ _EN_CALC = re.compile(
     re.I,
 )
 _ZH_NOTEPAD_WRITE = re.compile(
-    r"^(?:再)?(?:打开|启动|用)(?:一下|我的|那个|这个)?记事本(?:软件|程序)?[，,、\s]*(?:请|并|帮我|给我|去|来|然后|接着)*(?:一下)?"
+    r"^(?:再)?(?:打开|启动|用|在)(?:一下|我的|那个|这个)?记事本(?:软件|程序)?(?:里|中)?[，,、\s]*(?:请|并|帮我|给我|去|来|然后|接着)*(?:一下)?"
     r"(?:新建(?:一个)?(?:文档|文件|标签页?|空白页?)?(?:并|来|去)?)?"
     r"(?:记一下|记录一下|记+一下|记录|写一下|写下|输入|写|记)[，,、\s]*(?:呃|额|嗯|啊)?[，,、\s]*(.*)$"
 )
@@ -509,9 +512,9 @@ def windows_utility(text: str) -> Intent | None:
     if not re.search(r"百度|必应|谷歌|google|bing|baidu|知乎|b站|bilibili|github|淘宝|京东|网页|网上|浏览器", phrase, re.I):
         m_file = re.fullmatch(
             r"(?:在(?:电脑|本地|硬盘|磁盘|本机)(?:里|中|上)?(?:帮我|给我)?)?"
-            r"(?:(?:找一下|找一找|寻找|查找|搜一下|搜索)(?:一下)?(?:本地)?(?:文件|文档|资料|夹|文件夹)|"
-            r"(?:在(?:电脑|本地|硬盘|磁盘|本机)(?:里|中|上)?)(?:找一下|找一找|找|搜一下|搜索|查找)(?:一下)?|"
-            r"(?:帮我|给我)?(?:找一下|找一找|查找)(?:名为|叫)?)"
+            r"(?:(?:找一下|找一找|找到|寻找|查找|搜一下|搜索)(?:一下)?(?:本地)?(?:文件|文档|资料|夹|文件夹)|"
+            r"(?:在(?:电脑|本地|硬盘|磁盘|本机)(?:里|中|上)?)(?:找一下|找一找|找到|找|搜一下|搜索|查找)(?:一下)?|"
+            r"(?:帮我|给我)?(?:找一下|找一找|找到|查找)(?:名为|叫)?)"
             r"[，,、：:\s]*([\w.\-\u4e00-\u9fff +]{1,120}?)(?:这个文件|文件|文件夹)?",
             phrase,
             re.I,
@@ -848,14 +851,97 @@ def _match_zh(text: str) -> Intent | None:
     m = _ZH_PAINT_ADD.match(s)
     if m:
         reg_kw, sub = m.group(1).strip(), m.group(2).strip()
+        _is_explicit_draw = bool(re.search(r"补画|画|绘", s[m.start():m.start(2)]))
+        _looks_like_text = bool(re.match(r"^(?:一行|一句|一段|一条|一层|一列|一句话|行|句|段|文字|字|话|内容|标题|备注|记录|列表|事项|任务)", sub))
         if sub and len(sub) >= 1 and len(sub) <= MAX_PAINT_CHARS:
-            return Intent("paint", text=f"{prefix}add:{reg_kw}:{sub}")
+            if has_art_prefix or _is_explicit_draw or (not _looks_like_text and _is_paint_foreground()):
+                return Intent("paint", text=f"{prefix}add:{reg_kw}:{sub}")
+
+    _m_note_add = re.match(
+        r"^(?:嗯|呃|那个|然后|接着|顺便|麻烦|请|帮我|给我)?[，,、\s]*"
+        r"(?:在下面|在底下|下面|接下来|另外)?[，,、\s]*"
+        r"(?:再|继续|又)?(?:记|写|加|添加|记录|补充)(?:一行|一句|一段|一条|一层)[，,：:\s]*(.+)$",
+        s,
+    )
+    if _m_note_add and not has_art_prefix and not _is_paint_foreground():
+        note_text = _m_note_add.group(1).strip()
+        if note_text and len(note_text) <= MAX_TYPE_CHARS:
+            return Intent(
+                "batch",
+                text=note_text,
+                lines=(
+                    'open "Notepad"',
+                    "wait 150",
+                    "press control+end",
+                    "press return",
+                    "type " + quote(note_text),
+                ),
+            )
+
+    _calc_s = re.sub(r"(?:嗯+|呃+|啊+|那个|这个)[，,、\s]*", "", s).strip()
+    _calc_s = re.sub(r"(?:计算一下|算一下|求一下)", "计算", _calc_s)
+    _calc_s = _calc_s.translate(str.maketrans("零一二两三四五六七八九", "01223456789"))
+    _m_sqrt = re.match(
+        r"^(?:打开|用|使用|在)?(?:计算器|算算题|自算器)?(?:里|中)?(?:帮我|给我)?(?:计算一下|算一下|计算|算|求)?\s*"
+        r"(?:(\d+(?:\.\d+)?)\s*(?:的)?\s*(?:开根号|开方|平方根)|(?:根号|√)\s*(\d+(?:\.\d+)?))$",
+        _calc_s,
+    )
+    if _m_sqrt:
+        _num_s = _m_sqrt.group(1) or _m_sqrt.group(2)
+        _val = float(_num_s) ** 0.5
+        _ans = str(int(round(_val))) if abs(_val - round(_val)) < 1e-9 else f"{_val:.6g}"
+        return Intent(
+            "batch",
+            text=f"√{_num_s}",
+            lines=(
+                'open "计算器"',
+                "wait 550",
+                "press escape",
+                "type " + quote(_num_s),
+                "press shift+2",
+                "say " + quote(f"根号 {_num_s} 等于 {_ans}"),
+            ),
+            utility="calculator",
+        )
+
+    _m_pow = re.match(
+        r"^(?:打开|用|使用|在)?(?:计算器|算算题|自算器)?(?:里|中)?(?:帮我|给我)?(?:计算一下|算一下|计算|算|求)?\s*"
+        r"(\d+(?:\.\d+)?)\s*(?:的)?\s*(\d+(?:\.\d+)?)\s*(?:次方|幂)$",
+        _calc_s,
+    )
+    if _m_pow:
+        _base_s, _exp_s = _m_pow.group(1), _m_pow.group(2)
+        try:
+            _val = float(_base_s) ** float(_exp_s)
+            _ans = str(int(round(_val))) if abs(_val - round(_val)) < 1e-9 else f"{_val:.6g}"
+        except OverflowError:
+            _ans = "数值过大"
+        return Intent(
+            "batch",
+            text=f"{_base_s}^{_exp_s}",
+            lines=(
+                'open "计算器"',
+                "wait 550",
+                "press alt+2",
+                "wait 150",
+                "press escape",
+                "type " + quote(_base_s),
+                "press y",
+                "type " + quote(_exp_s),
+                "press return",
+                "say " + quote(f"{_base_s} 的 {_exp_s} 次方等于 {_ans}"),
+            ),
+            utility="calculator",
+        )
 
     m = _ZH_PAINT_STYLE.match(s)
     if m:
         st_kw, sub = m.group(1).strip(), m.group(2).strip()
-        if sub and len(sub) >= 1 and len(sub) <= MAX_PAINT_CHARS:
-            return Intent("paint", text=f"{prefix}{st_kw}{sub}")
+        _is_explicit_draw = bool(re.search(r"画|绘制|绘", s[m.end(1):m.start(2)]))
+        _is_info_query = bool(re.search(r"(?:的历史|教程|介绍|百科|区别|特点|赏析|起源|发展|知识|技巧|视频|课程)$", s))
+        if sub and len(sub) >= 1 and len(sub) <= MAX_PAINT_CHARS and not _is_info_query:
+            if has_art_prefix or _is_explicit_draw or _is_paint_foreground():
+                return Intent("paint", text=f"{prefix}{st_kw}{sub}")
 
     m = _ZH_PAINT.match(s)
     if m:
@@ -876,7 +962,9 @@ def _match_zh(text: str) -> Intent | None:
             return Intent("open", text=_ZH_SITE_URLS.get(raw_name.lower(), raw_name))
     m = _ZH_OPEN.match(s)
     if m:
-        name = m[1].strip()
+        name = re.sub(r"^(?:那个|这个|一下)\s*", "", m[1].strip())
+        if name.lower() in _ZH_SITE_URLS:
+            return Intent("open", text=_ZH_SITE_URLS[name.lower()])
         return Intent("open", text=_ZH_SITE_URLS.get(name.lower(), name)) if _is_simple_zh_open_target(name) else None
     low_s = s.lower()
     if low_s in _ZH_OPEN_EXACT:
@@ -966,6 +1054,60 @@ def screen_annotation(text: str) -> str:
     if ((widget or screen) and re.search(r"指向|指一下|指出|标出|标注|标记|在哪|箭头|怎么点", s)) or re.search(r"该点哪|应该点哪|点哪里|哪里点", s):
         return "arrow"
     return ""
+
+
+def foreground_app_family() -> str:
+    """Classify the active Windows foreground window into a stable app family."""
+    import sys as _sys
+    if _sys.platform != "win32":
+        return "general"
+    try:
+        import ctypes as _ct
+        user32 = _ct.windll.user32
+        hwnd = user32.GetForegroundWindow()
+        if not hwnd:
+            return "general"
+        buf = _ct.create_unicode_buffer(256)
+        user32.GetWindowTextW(hwnd, buf, 256)
+        title = buf.value.lower()
+        pid = _ct.c_ulong(0)
+        user32.GetWindowThreadProcessId(hwnd, _ct.byref(pid))
+        exe = ""
+        if pid.value:
+            k32 = _ct.windll.kernel32
+            hproc = k32.OpenProcess(0x1000, False, pid.value)  # PROCESS_QUERY_LIMITED_INFORMATION
+            if hproc:
+                try:
+                    pbuf = _ct.create_unicode_buffer(512)
+                    plen = _ct.c_ulong(512)
+                    if k32.QueryFullProcessImageNameW(hproc, 0, pbuf, _ct.byref(plen)):
+                        exe = pbuf.value.lower()
+                finally:
+                    k32.CloseHandle(hproc)
+        if exe.endswith(("\\mspaint.exe", "/mspaint.exe")):
+            return "paint"
+        if exe.endswith(("\\notepad.exe", "/notepad.exe")):
+            return "notepad"
+        if exe.endswith(("\\calculatorapp.exe", "/calculatorapp.exe", "\\calc.exe", "/calc.exe")):
+            return "calculator"
+        if exe.endswith(("\\chrome.exe", "/chrome.exe", "\\msedge.exe", "/msedge.exe", "\\firefox.exe", "/firefox.exe")):
+            return "browser"
+        if any(tok in title for tok in ("notepad", "记事本")):
+            return "notepad"
+        if any(tok in title for tok in ("chrome", "edge", "firefox", "浏览器")):
+            return "browser"
+        if any(tok in title for tok in ("calculator", "计算器")):
+            return "calculator"
+        if any(tok in title for tok in ("paint", "画图")) and "freedive" not in title:
+            return "paint"
+        return "general"
+    except Exception:
+        return "general"
+
+
+def _is_paint_foreground() -> bool:
+    """True only when the active foreground window is Windows Paint (mspaint)."""
+    return foreground_app_family() == "paint"
 
 
 def match(text: str, *, last_scroll: tuple[float, int, int] | None = None, now: float | None = None) -> Intent | None:

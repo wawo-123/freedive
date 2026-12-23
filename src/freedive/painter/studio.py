@@ -145,7 +145,7 @@ async def _json(provider, system, prompt, image=None, *, timeout=120, progress=N
     if hasattr(provider, "read_timeout"):
         provider.read_timeout = timeout
     async with asyncio.timeout(timeout):
-        async for part in provider.stream(messages, images=images, max_tokens=6800):
+        async for part in provider.stream(messages, images=images, max_tokens=16384):
             content += part
             if len(content) > 52000:
                 raise ValueError("Oversize art response")
@@ -157,7 +157,13 @@ async def _json(provider, system, prompt, image=None, *, timeout=120, progress=N
     text = content.strip()
     if text.startswith("```") and text.endswith("```"):
         text = text[3:-3].removeprefix("json").strip()
-    data = json.loads(text)
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        s_idx, e_idx = text.find("{"), text.rfind("}")
+        if s_idx == -1 or e_idx <= s_idx:
+            raise
+        data = json.loads(text[s_idx:e_idx + 1])
     if not isinstance(data, dict):
         raise ValueError("Invalid art response")
     return data
@@ -453,6 +459,16 @@ class Studio:
             return plan
         if mode == "reference" and not self.settings.image_model.strip():
             raise ValueError("在线生图已关闭，请在绘画设置中指定生图模型")
+        full_canvas = getattr(req, "region", (0.0, 0.0, 1.0, 1.0)) == (0.0, 0.0, 1.0, 1.0)
+        if mode in ("auto", "direct", "geometry") and full_canvas:
+            from .shapes import instant_shape_plan
+            fast_plan = instant_shape_plan(req.subject)
+            if fast_plan is not None:
+                self.render_route = "geometry"
+                self.credits.source = "本地几何预设 · 零模型延迟"
+                self.log(f"几何快路径 · 本地直接生成「{req.subject}」（{len(fast_plan.strokes)} 笔）")
+                await self._publish(fast_plan, "本地几何直绘")
+                return fast_plan
         bike = bool(_BIKE.search(req.subject)) and not _SPECIAL.search(req.subject)
         if mode == "geometry" and not bike:
             raise ValueError("几何模板仅支持单辆侧视自行车，请改用自由运笔")

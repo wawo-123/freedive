@@ -124,6 +124,14 @@ def render_normalized(rows: list, *, w=800, h=800, detail=False) -> PaintingPlan
             pts = [(min(w, max(0.0, px)), min(h, max(0.0, py))) for px, py in ellipse((x, y), rx, ry)]
         elif kind == "curve" and len(pts) == 4:
             pts = cubic(*pts)
+        elif kind in ("polygon", "triangle") and len(pts) >= 3:
+            if pts[0] != pts[-1]:
+                pts.append(pts[0])
+        elif kind in ("polyline", "path", "curve") and len(pts) >= 2:
+            pass
+        elif kind in ("rect", "rectangle") and len(pts) == 2:
+            (x1, y1), (x2, y2) = pts
+            pts = [(x1, y1), (x2, y1), (x2, y2), (x1, y2), (x1, y1)]
         elif kind != "line":
             raise ValueError("Unknown shape")
         length = _path_length(pts)

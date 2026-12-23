@@ -31,7 +31,10 @@ from ..safety.killswitch import KillSwitch
 from ..tasks import TaskStore
 from ..telemetry import Telemetry
 from ..types import Frame
-from .guard import PaintEditGuard, RunGuard, compact_confirmed, simple_window_task
+from .guard import (
+    PaintEditGuard, RunGuard, compact_confirmed, compare_thumbnails, detect_risky_modal,
+    frame_thumbnail, simple_window_task,
+)
 from .prompt import build_context, system_prompt
 
 DEICTIC = re.compile(r"\b(this|that|these|those|here|there|it)\b", re.I)
@@ -70,10 +73,12 @@ class BrainConfig:
     video_edit: bool = False
 
 
-# Shortcuts the system handles, not the app in front (macOS names).
+# Shortcuts the system handles, not the app in front (macOS + Windows names).
 GLOBAL_COMBOS = [
     {"cmd", "space"}, {"cmd", "option", "space"}, {"control", "space"},
     {"cmd", "tab"}, {"cmd", "shift", "tab"}, {"option", "tab"},
+    {"alt", "tab"}, {"alt", "shift", "tab"},
+    {"win", "s"}, {"win", "r"}, {"win", "d"},
 ]
 
 
@@ -93,10 +98,14 @@ def global_shortcut(cmd: Command) -> bool:
 
 def same_app(opened: str, front: str) -> bool:
     """Is `front` (the frontmost app's name) what `open "opened"` asked for?
-    Loose: "Chrome" matches "Google Chrome"; a folder opens in Finder."""
-    a = opened.strip().lower().removesuffix(".app").strip()
-    b = front.strip().lower().removesuffix(".app").strip()
-    return bool(a and b) and (a in b or b in a or b == "finder")
+    Loose: "Chrome" matches "Google Chrome"; folders match Explorer (Windows) or Finder (macOS)."""
+    a = opened.strip().lower().removesuffix(".app").removesuffix(".exe").strip()
+    b = front.strip().lower().removesuffix(".app").removesuffix(".exe").strip()
+    if a and b and (a in b or b in a):
+        return True
+    if b in ("finder", "explorer", "file explorer", "文件资源管理器", "资源管理器"):
+        return a in ("finder", "explorer", "file explorer", "文件资源管理器", "资源管理器") or (":" in a or "\\" in a or "/" in a)
+    return False
 
 
 @dataclass
@@ -609,7 +618,16 @@ class Brain:
         """Run one planner turn. Returns (#commands, stopped_early)."""
         frames = self.ring.latest(self.cfg.frames_per_turn)
         frame = frames[-1]
+        prev_turn_thumb = frame_thumbnail(self._turn_start_jpeg) if self._turn_start_jpeg else None
         self._turn_start_jpeg = frame.jpeg
+        if turn > 1 and prev_turn_thumb is not None:
+            curr_turn_thumb = frame_thumbnail(frame.jpeg)
+            changed, _ratio = compare_thumbnails(prev_turn_thumb, curr_turn_thumb)
+            if not changed:
+                self.feedback.append(
+                    "Note: Screen looks visually unchanged since the previous turn. "
+                    "Verify window focus or try a different shortcut/#N element instead of repeating the same click."
+                )
         # The element table read for this frame (the client sends it just
         # after the frame); none when the client sends no tables or its newest
         # one is for another frame size.
@@ -668,6 +686,18 @@ class Brain:
         prompt = system_prompt(self.space, pointer=self.pointer is not None and not self.cfg.guide, elements=bool(table),
                                guide=self.cfg.guide)
         game = self._playing_game()
+        risky_modal = detect_risky_modal(table)
+        if risky_modal and not self.cfg.guide:
+            prompt += (f"\nSafety modal guard: A sensitive prompt ('{risky_modal}') appears visible on screen. "
+                       "Do NOT click confirm/allow/pay/delete automatically; use `say` to ask the user for confirmation and stop with `done` first.")
+        if not self.cfg.guide and not self.cfg.dry_run:
+            try:
+                from ..act.bg_uia import is_foreground_elevated_mismatch
+                if is_foreground_elevated_mismatch():
+                    prompt += ("\nUIPI elevation guard: The foreground window is running as Administrator while Freedive is not. "
+                               "OS input injection may be blocked silently. Do NOT retry blind clicks; use `say` to tell the user and stop with `done`.")
+            except Exception:
+                pass
         if (not game and not self.cfg.guide and not self.cfg.video_edit
                 and re.search(r"眼睛|眼珠|瞳孔|头发|嘴巴|衣服", self.task)
                 and re.search(r"上个?色|涂|填色|换成|改成|染成", self.task)):
@@ -1221,12 +1251,16 @@ class Brain:
             # Let the screen react before the next observation.
             await self._settle()
             if self._turn_mutated and not self.cfg.dry_run and not self.cfg.guide:
-                if self._playing_game() and self._last_dispatch_t is not None:
+                if self._last_dispatch_t is not None:
                     after = self._last_dispatch_t
-                    if not await self.ring.wait_for(lambda f: f.t > after, 1.0):
+                    fresh_timeout = 1.0 if self._playing_game() else 0.35
+                    fresh_frame = await self.ring.wait_for(lambda f: f.t > after, fresh_timeout)
+                    if self._playing_game() and not fresh_frame:
                         result.status, result.error = "unverified", "游戏操作后未收到新画面，已停止连续按键"
                         break
-                newest = self.ring.newest()
+                    newest = fresh_frame or self.ring.newest()
+                else:
+                    newest = self.ring.newest()
                 seq_sig = self._guard.record_turn_commands()
                 sig = self._guard.record_turn_diff(
                     True, self._turn_start_jpeg, newest.jpeg if newest else None

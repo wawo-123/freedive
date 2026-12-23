@@ -8,12 +8,35 @@ with automatic fallback if a model or proxy rejects the thinking parameter.
 from __future__ import annotations
 
 import os
+import re
 from typing import AsyncIterator, Sequence
 
 from ..redact import redact
 from ._http import sse_json
 from .base import Frame, Message, ProviderError, StreamTiming, ToolSpec
 from .openai_compatible import OpenAICompatibleProvider
+
+_COMPLEX_TASK_RE = re.compile(
+    r"画图|画板|画一|绘制|素描|涂鸦|设计|规划|分析|对比|总结|整理|解释|为什么|重构|优化|写一段|脚本|"
+    r"\b(?:paint|draw|design|plan|analy[sz]e|compar|summar|explain|refactor|architect|compose)\b",
+    re.I,
+)
+
+
+def classify_reasoning_effort(messages: list[Message], configured: str) -> str:
+    """Resolve `auto` reasoning effort dynamically: fast `none` for GUI ops, `low` for complex tasks."""
+    effort = (configured or "none").strip().lower() or "none"
+    if effort != "auto":
+        return effort
+    # Check the most recent user message (task text) without penalizing short UI actions.
+    for msg in reversed(messages):
+        if msg.role == "user":
+            text = msg.content if isinstance(msg.content, str) else ""
+            # Only inspect the task header line if context is multi-line.
+            first_line = text.strip().splitlines()[0] if text.strip() else ""
+            probe = first_line if len(text) > 300 else text
+            return "low" if _COMPLEX_TASK_RE.search(probe) else "none"
+    return "none"
 
 
 class DeepSeekProvider(OpenAICompatibleProvider):
@@ -32,18 +55,21 @@ class DeepSeekProvider(OpenAICompatibleProvider):
         p = super().payload(messages, images, max_tokens)
         if self._drop_thinking:
             return p
-        effort = os.environ.get("FREEFALL_REASONING_EFFORT", "none").strip().lower() or "none"
+        raw_effort = os.environ.get("FREEFALL_REASONING_EFFORT", "none").strip().lower() or "none"
+        effort = classify_reasoning_effort(messages, raw_effort)
         is_reasoner = "reasoner" in self.model.lower()
         if is_reasoner:
             p.pop("temperature", None)
-            if effort in ("low", "medium", "high"):
-                p["reasoning_effort"] = effort
+            if effort != "none":
+                p["reasoning_effort"] = "low" if effort == "minimal" else effort
+                p["max_tokens"] = max(int(p.get("max_tokens") or 0), 16384)
             return p
         if effort == "none":
             p["thinking"] = {"type": "disabled"}
-        elif effort in ("minimal", "low", "medium", "high"):
+        else:
             p["thinking"] = {"type": "enabled"}
             p["reasoning_effort"] = "low" if effort == "minimal" else effort
+            p["max_tokens"] = max(int(p.get("max_tokens") or 0), 16384)
             p.pop("temperature", None)
         return p
 
@@ -73,7 +99,10 @@ class DeepSeekProvider(OpenAICompatibleProvider):
                         msg = err.get("message", "") if isinstance(err, dict) else str(err)
                         raise ProviderError(f"deepseek error: {redact(msg)[:200]}")
                     for choice in ev.get("choices") or []:
-                        text = (choice.get("delta") or {}).get("content")
+                        delta = choice.get("delta") or {}
+                        if delta.get("reasoning_content"):
+                            self.timing.mark_token()
+                        text = delta.get("content")
                         if text:
                             self.timing.mark_token()
                             yield text
