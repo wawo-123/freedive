@@ -31,6 +31,7 @@ from typing import Protocol
 
 import httpx
 
+from .asr_corrector import correct_command_text
 from .notepad import repair_app_prefix
 from .voice_commands import repair_spoken_command
 from .speech_guard import broadcast_issue, is_repetition_loop
@@ -575,7 +576,9 @@ def _filter_whisper_text(text: str) -> str:
 
     s = re.sub(r"^((?:请|帮我|给我)?(?:自由|直接|多轮))运比(?=画|绘)", r"\1运笔", s)
     s = re.sub(r"^((?:请|帮我)?(?:打开|用)?浏览器)[，, ]*(搜索|查询)[，, ]*", r"\1\2", s)
-    return s
+    # Built-in, command-only ASR correction (ported from Skydive-CUA's
+    # corrector). Literal dictation and quoted text are left untouched inside.
+    return correct_command_text(s)
 
 
 class FasterWhisperTranscription:

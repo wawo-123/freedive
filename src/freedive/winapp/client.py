@@ -27,6 +27,7 @@ from ..commands import MUTATING, Command, parse_line
 from .. import instant, video
 from ..painter import PAINT_RESUME_S
 from ..audio import notepad
+from ..audio.asr_corrector import correct_command_text
 from ..audio.stt import DoubaoASRError, speech_error_message
 from .brain_proc import local_asr_host
 from ..audio.voice_commands import repair_spoken_command
@@ -1468,7 +1469,8 @@ class FreefallWindowsClient:
                     self.cb.on_label("Listening")
                     return
                 mapped, _ = custom_vocab.apply_vocab(text)
-                text = repair_spoken_command(mapped)
+                text = correct_command_text(mapped)
+                text = repair_spoken_command(text)
                 if not stop and focused_edit.is_paint(window or self._foreground()):
                     if expanded := instant.paint_in_paint_app(text):
                         text = expanded
