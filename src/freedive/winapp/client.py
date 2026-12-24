@@ -1944,6 +1944,7 @@ class FreefallWindowsClient:
         connection = self._ws
         cached_table = None
         last_change = time.monotonic()
+        last_fg_title = ""
         max_edge = int(self.settings.max_edge)
         disp = self._display
         assert disp is not None
@@ -2070,6 +2071,16 @@ class FreefallWindowsClient:
                                 and view.record == self._record_id and not self._busy):
                             extra = dict(speech_view=view.key, prelook=view.prelook and self._recording_voice)
                         await self._emit("media.frame.meta", seq=seq, display=disp.display_id, scale=disp.scale, **extra)
+                        if self._busy:
+                            fg_title = self._foreground_name()
+                            if fg_title and fg_title != last_fg_title:
+                                last_fg_title = fg_title
+                                await self._emit(
+                                    "client.state",
+                                    held=list(self._held.keys),
+                                    drive_consent=self.settings.allow_drive,
+                                    active_window=fg_title,
+                                )
                         if extra:
                             view.seq, view.captured = seq, started
                             view.count += 1

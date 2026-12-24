@@ -553,7 +553,7 @@ class Session:
                 windows_uia="uia" in self.capabilities,
             ),
         )
-        state_hint = {k: v for k, v in self.state.items() if k != "drive_consent"}
+        state_hint = {k: v for k, v in self.state.items() if k not in ("drive_consent", "active_window")}
         if state_hint:
             b.hints.append("Client state (untrusted): " + json.dumps(state_hint)[:1024])
         if guide and self.guide_history:

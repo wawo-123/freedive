@@ -270,6 +270,10 @@ class SessionBrain(Brain):
         name = self.executor.s.state.get("frontmost_app")
         return name if isinstance(name, str) else None
 
+    def active_window_title(self) -> str:
+        title = self.executor.s.state.get("active_window")
+        return title.strip() if isinstance(title, str) else ""
+
     async def _dispatch(self, cmd, timing, frame, assessment=None):
         if cmd.verb == "point" or self.refuses(cmd):
             # Not sent to the client: the pointer lane returns lines, and each

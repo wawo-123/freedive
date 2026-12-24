@@ -67,3 +67,37 @@ def test_prompt_forbids_second_open_for_existing_target():
     from freedive.brain.prompt import _WINDOWS_COMPACT
     assert "Never call `open` again" in _WINDOWS_COMPACT
     assert "another tab/window" in _WINDOWS_COMPACT
+    assert "Track multi-step progress" in _WINDOWS_COMPACT
+
+
+def test_type_allowed_again_after_press_return():
+    brain, _provider, backend, _ = make([
+        'click 450 68\ntype "阿程的小房车之旅"\npress return\n',
+        'click 450 68\ntype "阿程的小房车之旅"\npress return\ndone "ok"\n',
+    ], max_turns=4, early_done_threshold=None, verify_done=False, app_response_timeout_s=0.01)
+    brain.cfg.dry_run = False
+    result = asyncio.run(brain.run("打开b站，然后搜索阿程的小房车之旅"))
+    assert result.status == "done"
+    typed = [e.text for e in backend.posted if e.kind == "unicode"]
+    assert typed == ["阿程的小房车之旅", "阿程的小房车之旅"]
+    assert not any("skipped: duplicate type" in c for c in brain.confirmed)
+
+
+def test_type_allowed_again_after_clicking_far_field():
+    brain, _provider, backend, _ = make([
+        'click 100 100\ntype "query"\n',
+        'click 400 200\ntype "query"\ndone "ok"\n',
+    ], max_turns=4, early_done_threshold=None, verify_done=False, app_response_timeout_s=0.01)
+    brain.cfg.dry_run = False
+    result = asyncio.run(brain.run("fill both boxes"))
+    assert result.status == "done"
+    typed = [e.text for e in backend.posted if e.kind == "unicode"]
+    assert typed == ["query", "query"]
+
+
+def test_active_window_title_fallback_in_context():
+    brain, provider, _backend, _ = make(['done "ok"\n'])
+    brain.active_window_title = lambda: "终于找到心心念念的正宗藏香猪了_哔哩哔哩_bilibili"
+    result = asyncio.run(brain.run("给视频点赞"))
+    assert result.status == "done"
+    assert "Active window (untrusted title): 终于找到心心念念的正宗藏香猪了_哔哩哔哩_bilibili" in provider.calls[0]["messages"][1].content

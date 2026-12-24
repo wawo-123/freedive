@@ -505,13 +505,25 @@ class Brain:
                 norm_typed = " ".join(str(cmd.args.get("text", "")).split())
                 if len(norm_typed) >= 2:
                     self._last_typed_text = norm_typed
+                    self._last_typed_click = getattr(self, "_last_click_pos", None)
             elif cmd.verb == "open":
+                self._last_typed_text = None
+                self._last_typed_click = None
+            elif cmd.verb in ("click", "double"):
+                cx, cy = cmd.args.get("x"), cmd.args.get("y")
+                if isinstance(cx, (int, float)) and isinstance(cy, (int, float)):
+                    if self._last_typed_text is not None and self._last_typed_click is not None:
+                        if ((cx - self._last_typed_click[0]) ** 2 + (cy - self._last_typed_click[1]) ** 2) ** 0.5 > 40:
+                            self._last_typed_text = None
+                    self._last_click_pos = (float(cx), float(cy))
+            elif cmd.verb == "el_press":
                 self._last_typed_text = None
             elif cmd.verb == "press":
                 keys = {str(k).lower() for k in (cmd.args.get("keys") or ())}
                 has_mod = bool(keys & {"control", "ctrl", "cmd", "alt"})
-                if keys & {"backspace", "delete", "escape"} or (has_mod and (keys & {"z", "x", "a", "l", "t", "n", "tab"})):
+                if keys & {"return", "enter", "backspace", "delete", "escape"} or (has_mod and (keys & {"z", "x", "a", "l", "t", "n", "tab"})):
                     self._last_typed_text = None
+                    self._last_typed_click = None
         timing.dispatched_t = res.posted_t if res.posted_t is not None else self.clock.now()
         if res.error is None and verdict.action in ("allow", "confirm") and (
             cmd.verb in MUTATING or cmd.verb in ("wait", "release")
@@ -767,7 +779,7 @@ class Brain:
             space=self.space,
             elements=table.lines(self.space) if table else None,
             elements_truncated=bool(table and table.truncated),
-            window_title=table.window_title if table else "",
+            window_title=(table.window_title if table and table.window_title else "") or self.active_window_title(),
             guide=self.cfg.guide,
             background=self.cfg.background,
             last_action=self._last_action_cmd or None,
@@ -1100,6 +1112,10 @@ class Brain:
         """The frontmost app's name, when the client reports it (None: unknown)."""
         return None
 
+    def active_window_title(self) -> str:
+        """The latest active window title reported by the client, when available."""
+        return ""
+
     def _app_check(self) -> str | None:
         """After `open "X"`: why the screen does not show X in front, or None.
         Unknown (no report, dry run) is None: step_done still judges the frame."""
@@ -1172,6 +1188,8 @@ class Brain:
         self._turn_start_jpeg = None
         self._paint_guard.reset()
         self._last_typed_text: str | None = None
+        self._last_typed_click: tuple[float, float] | None = None
+        self._last_click_pos: tuple[float, float] | None = None
         self._last_action_cmd = ""
         self._last_action_t = None
         self._opened_targets.clear()
