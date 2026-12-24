@@ -38,6 +38,9 @@ from .guard import (
 from .prompt import build_context, system_prompt
 
 DEICTIC = re.compile(r"\b(this|that|these|those|here|there|it)\b", re.I)
+# Reuse a fresh UIA table immediately when scans are throttled; avoids a
+# fixed 0.12s wait on every planner turn when the last scan is still current.
+UIA_FAST_REUSE_S = 0.25
 
 
 @dataclass
@@ -212,6 +215,11 @@ class Brain:
         self._done_summary: str | None = None
         self._last_dispatch_t: float | None = None
         self._last_mutating_verb: str = ""
+        self._last_action_cmd: str = ""
+        self._last_action_t: float | None = None
+        self._turn_waited = False
+        self._prev_turn_mutated = False
+        self._prev_turn_waited = False
         self._watchers: list[asyncio.Task] = []  # app-response clocks, outlive their turn
         self._hold: asyncio.Event | None = None  # set = the next turn's commands may run
         self._turn_mutated = False
@@ -477,6 +485,13 @@ class Brain:
                 if keys & {"backspace", "delete", "escape"} or (has_mod and (keys & {"z", "x", "a", "l", "t", "n", "tab"})):
                     self._last_typed_text = None
         timing.dispatched_t = res.posted_t if res.posted_t is not None else self.clock.now()
+        if res.error is None and verdict.action in ("allow", "confirm") and (
+            cmd.verb in MUTATING or cmd.verb in ("wait", "release")
+        ):
+            self._last_action_cmd = cmd.as_written
+            self._last_action_t = timing.dispatched_t
+        if cmd.verb == "wait" and res.error is None:
+            self._turn_waited = True
         if cmd.verb in MUTATING:
             self._last_dispatch_t = timing.dispatched_t
             self._last_mutating_verb = cmd.verb
@@ -636,34 +651,64 @@ class Brain:
         """Run one planner turn. Returns (#commands, stopped_early)."""
         frames = self.ring.latest(self.cfg.frames_per_turn)
         frame = frames[-1]
+        request_t = self.clock.now()
+        last_action_age_ms = (
+            max(0, round((request_t - self._last_action_t) * 1000))
+            if self._last_action_t is not None
+            else None
+        )
         prev_turn_thumb = self._guard.thumbnail(self._turn_start_jpeg) if self._turn_start_jpeg else None
         self._turn_start_jpeg = frame.jpeg
         if turn > 1 and prev_turn_thumb is not None:
             curr_turn_thumb = self._guard.thumbnail(frame.jpeg)
             changed, _ratio = compare_thumbnails(prev_turn_thumb, curr_turn_thumb)
             if not changed:
-                self.feedback.append(
-                    "Note: Screen looks visually unchanged since the previous turn. "
-                    "Verify window focus or try a different shortcut/#N element instead of repeating the same click."
-                )
+                if self._prev_turn_waited:
+                    note = (
+                        "Note: Screen still looks visually unchanged after waiting. "
+                        "If the task is complete write done; otherwise verify the target window is in front "
+                        "or try a different control."
+                    )
+                elif (
+                    self._prev_turn_mutated
+                    and not self.cfg.dry_run
+                    and last_action_age_ms is not None
+                    and last_action_age_ms < 1500
+                ):
+                    note = (
+                        f"Note: Screen still looks visually unchanged right after the last action "
+                        f"({last_action_age_ms} ms ago). If the app or page may still be loading, write "
+                        "wait 300 instead of repeating the action; otherwise verify window focus or try "
+                        "a different shortcut/#N element."
+                    )
+                else:
+                    note = (
+                        "Note: Screen looks visually unchanged since the previous turn. "
+                        "Verify window focus or try a different shortcut/#N element instead of repeating the same click."
+                    )
+                self.feedback.append(note)
         # The element table read for this frame (the client sends it just
         # after the frame); none when the client sends no tables or its newest
         # one is for another frame size.
         self.table = None
         if self.elements:
             if self.cfg.windows_uia:
-                # UIA scans are throttled. Wait briefly for a fresh matching table,
-                # or use a very recent table (< 0.8s) of the exact same frame size so
-                # live desktop understanding isn't missing window/control context.
-                current = await self.elements.wait_for(frame.seq, frame.width, frame.height, timeout=0.12)
-                if current and (current.frame_seq == frame.seq or (
-                    current.fits(frame.width, frame.height) and time.monotonic() - current.t < 0.8
-                )):
-                    self.table = current
+                # UIA scans are throttled. Reuse a matching or very fresh table
+                # immediately; otherwise wait briefly for a fresh matching table.
+                recent = self.elements.for_frame(frame.width, frame.height)
+                if recent is not None and (
+                    recent.frame_seq >= frame.seq or time.monotonic() - recent.t < UIA_FAST_REUSE_S
+                ):
+                    self.table = recent
+                else:
+                    current = await self.elements.wait_for(frame.seq, frame.width, frame.height, timeout=0.12)
+                    if current and (current.frame_seq == frame.seq or (
+                        current.fits(frame.width, frame.height) and time.monotonic() - current.t < 0.8
+                    )):
+                        self.table = current
             else:
                 self.table = await self.elements.wait_for(frame.seq, frame.width, frame.height)
         table = self.table
-        request_t = self.clock.now()
         obs_t = max(frame.t, frame.meta.get("verified_t", frame.t))
         # feedback clock: this request includes the frames that showed earlier effects
         for t in self.timings:
@@ -691,6 +736,8 @@ class Brain:
             window_title=table.window_title if table else "",
             guide=self.cfg.guide,
             background=self.cfg.background,
+            last_action=self._last_action_cmd or None,
+            last_action_age_ms=last_action_age_ms,
         )
         if self.cfg.video_edit and self.transcript:
             context += "\nCurrent task updates from the user (latest takes priority): " + " | ".join(self.transcript)
@@ -1091,6 +1138,11 @@ class Brain:
         self._turn_start_jpeg = None
         self._paint_guard.reset()
         self._last_typed_text: str | None = None
+        self._last_action_cmd = ""
+        self._last_action_t = None
+        self._turn_waited = False
+        self._prev_turn_mutated = False
+        self._prev_turn_waited = False
         start = self.clock.now()
         if self.tasks.active() is None:
             self.tasks.add(task, activate=True)
@@ -1150,7 +1202,10 @@ class Brain:
                 # judges it; the planner's commands wait for the answer.
                 self._hold = asyncio.Event()
                 early = asyncio.create_task(self._early_done())
+            self._prev_turn_mutated = self._turn_mutated
+            self._prev_turn_waited = self._turn_waited
             self._turn_mutated = False
+            self._turn_waited = False
             self._inspected = self._showed = self._refused_turn = False
             self._turn_verbs = set()
             self._guard.begin_turn()

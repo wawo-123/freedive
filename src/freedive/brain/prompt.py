@@ -21,6 +21,7 @@ open "App or https://URL" | paint "subject" (ALWAYS use for drawing any shape or
 inspect X Y W H | say "brief reply" | note "memo" | done "summary"
 Rules:
 - Act immediately: emit 1-6 confident commands (up to 14 strokes when drawing), then stop for a fresh frame.
+- If the screen still looks unchanged right after an action, check the elapsed time in context. While an app or page may still be loading, write `wait 300` (or `wait 500`) instead of repeating the click/open; retry a different approach only after the screen has had time to update.
 - Scroll over the intended pane. Positive DY goes down the page (往下滑/划), negative goes up. Check the next frame before scrolling again. If it didn't move, check the target pane and direction.
 - End the turn after opening an app, dialog, or page load. Click target centers; never guess off-screen coords.
 - Use `open "https://..."` to open websites/URLs directly in the default browser; NEVER press `ctrl+l` or type URLs into non-browser windows (code editors, IDEs, chat apps). Always use `open "App"` to launch/focus an app before sending shortcuts/typing to it (or `alt+tab` to switch back).
@@ -145,6 +146,22 @@ def system_prompt(space: str = "pixels", *, pointer: bool = False, elements: boo
     return prompt + (ELEMENT_PROMPT if elements else "") + (POINT_PROMPT if pointer else "")
 
 
+def _compact_recent(items: list[str], limit: int, *, max_chars: int = 240) -> str:
+    """Keep recent notes/feedback compact: cap length, collapse adjacent repeats."""
+    groups: list[tuple[str, int]] = []
+    for raw in list(items)[-limit:]:
+        text = " ".join(str(raw).split())
+        if len(text) > max_chars:
+            text = text[: max_chars - 1] + "…"
+        if not text:
+            continue
+        if groups and groups[-1][0] == text:
+            groups[-1] = (text, groups[-1][1] + 1)
+        else:
+            groups.append((text, 1))
+    return " | ".join(f"{text} (x{count})" if count > 1 else text for text, count in groups)
+
+
 def build_context(
     *,
     task: str,
@@ -166,6 +183,8 @@ def build_context(
     window_title: str = "",
     guide: bool = False,
     background: bool = False,
+    last_action: str | None = None,
+    last_action_age_ms: int | None = None,
 ) -> str:
     d = frame.display
     grid = space == "norm1000"
@@ -177,7 +196,7 @@ def build_context(
     if tasks_summary and tasks_summary != "none":
         lines.append("Tasks:\n" + tasks_summary)
     if notes:
-        lines.append("Notes: " + " | ".join(notes[-5:]))
+        lines.append("Notes: " + _compact_recent(notes, 5))
     screen = f"Screenshot: {frame.width}x{frame.height} px"
     if d is not None:
         unit = "px" if sys.platform == "win32" else "pt"
@@ -186,6 +205,11 @@ def build_context(
     if grid:
         screen += "; write every X Y on the 0-1000 grid"
     lines.append(screen)
+    if last_action:
+        if last_action_age_ms is not None:
+            lines.append(f"Last action: {last_action[:120]} ({max(0, last_action_age_ms)} ms before this request).")
+        else:
+            lines.append(f"Last action: {last_action[:120]}.")
     if cursor_px is not None:
         cx, cy = cursor_px
         if grid:
@@ -199,7 +223,7 @@ def build_context(
     lines.append(f"Held modifiers: {held}")
     lines.append("Confirmed commands: " + ("; ".join(confirmed[-12:]) if confirmed else "none"))
     if feedback:
-        lines.append("Feedback: " + " | ".join(feedback[-6:]))
+        lines.append("Feedback: " + _compact_recent(feedback, 6))
     for h in hints or []:
         lines.append(h)
     if guide:

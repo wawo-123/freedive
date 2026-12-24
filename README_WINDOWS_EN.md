@@ -86,6 +86,8 @@ Configure under **Settings → Voice**, with an optional custom endpoint URL (`F
 - **Already-open app fast path**: Skips `EnumWindows` and sleep when the target window is already in the foreground.
 - **Adaptive loop cadence**: Active capture delay `0.06s` (JPEG quality `60`). Fast actions (`click`, `double`, `press`, `type`, `scroll`, `el_press`, `el_type`) use a `0.22s` settle wait; others use `0.55s`. Pure `wait` turns wait up to `0.6s` for a frame change if unchanged.
 - **Anti-duplicate rule**: Compact system prompts explicitly avoid repeating actions on already-completed targets.
+- **Harness behavior prompting & context compaction**: Context includes `Last action: … (N ms before this request)`. If the screen is unchanged right after an action, the planner is told to use `wait 300` while an app/page may still be loading instead of repeating the click; only after a wait with no change is it told to verify focus or switch controls. Repeated Feedback/Notes entries are collapsed and length-capped to cut wasted tokens. See [docs/HARNESS.md](docs/HARNESS.md).
+- **Offline harness-only benchmark**: `uv run python scripts/harness_benchmark.py` measures only local orchestration (prompt size, instant routing, streamed parse/dispatch overlap, thumbnail diff, zero-model-latency loop). It excludes provider inference and task accuracy; GPU-only inference tricks are not part of this cloud-VLM harness, and the limitations are printed with the report.
 - **Calculator follow-ups**: Cold launches wait `0.20s` and poll `CalculatorResults` up to `2.2s`. When Calculator is already open, follow-up expressions like `"subtract 90"` / `"再减去个90"` / `"再加500"` take a fast path (~`0.02s`) and verify the displayed result.
 
 ## Dictation in the Current Foreground Window
