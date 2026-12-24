@@ -17,6 +17,7 @@ from typing import Callable, TextIO, Protocol
 
 from ..act.events import HeldState, OSEvent
 from ..act.executor import ExecResult
+from ..act.win_open import open_site_key, open_target_key
 from ..act.mapping import Mapping
 from ..clock import ActionTiming, SessionClock
 from ..commands import (
@@ -38,6 +39,12 @@ from .guard import (
 from .prompt import build_context, system_prompt
 
 DEICTIC = re.compile(r"\b(this|that|these|those|here|there|it)\b", re.I)
+_REOPEN_INTENT = re.compile(
+    r"重新打开|再打开(?:一次|一遍)?|新(?:标签页|窗口|标签|tab)|另一个(?:窗口|标签)|"
+    r"打开.{0,8}(?:两个|多个|几个)|(?:两个|多个|几个)(?:网页|页面|标签)|比较|对比|"
+    r"reopen|new\s+(?:tab|window)|open\s+.{0,8}(?:two|multiple|several)",
+    re.I,
+)
 # Reuse a fresh UIA table immediately when scans are throttled; avoids a
 # fixed 0.12s wait on every planner turn when the last scan is still current.
 UIA_FAST_REUSE_S = 0.25
@@ -217,6 +224,8 @@ class Brain:
         self._last_mutating_verb: str = ""
         self._last_action_cmd: str = ""
         self._last_action_t: float | None = None
+        self._opened_targets: set[str] = set()
+        self._opened_sites: set[str] = set()
         self._turn_waited = False
         self._prev_turn_mutated = False
         self._prev_turn_waited = False
@@ -441,6 +450,25 @@ class Brain:
             self.print(f"  DENIED {cmd.raw}: {verdict.reason}")
             self._finish_timing(timing)
             return
+        # Prevent a VLM from repeating an `open` already completed in this task:
+        # each repeat launches another browser tab/window. Allow explicit reopen
+        # intent such as "重新打开" or "新标签页".
+        if not self.cfg.guide and cmd.verb == "open" and not _REOPEN_INTENT.search(self.task or ""):
+            target = str(cmd.args.get("text", ""))
+            key = open_target_key(target)
+            site = open_site_key(target)
+            if (key and key in self._opened_targets) or (site and site in self._opened_sites):
+                timing.dispatched_t = self.clock.now()
+                timing.extra["verdict"] = "skip_duplicate_open"
+                self.confirmed.append(f"{cmd.as_written} (skipped: duplicate open)")
+                self.feedback.append(
+                    f"Skipped duplicate open {target!r}: this app/site was already opened in this task. "
+                    "Use the existing window/tab (click, type, press, scroll) instead of opening it again; "
+                    "if the page is still loading, write wait 300."
+                )
+                self._log("duplicate_open_skipped", line=cmd.raw)
+                self._finish_timing(timing)
+                return
         # Prevent VLM double-typing identical text across turns (or twice in one turn)
         # unless the field was cleared/undone/switched or the user explicitly asked to repeat.
         if (
@@ -513,6 +541,12 @@ class Brain:
         self._report(cmd, res.events, verdict, timing)
         if cmd.verb == "open" and res.error is None:
             self._opened = cmd.args["text"]
+            key = open_target_key(cmd.args["text"])
+            site = open_site_key(cmd.args["text"])
+            if key:
+                self._opened_targets.add(key)
+            if site:
+                self._opened_sites.add(site)
         if res.error:
             timing.extra["error"] = res.error
             self.feedback.append(f"{cmd.as_written} failed: {res.error}")
@@ -1140,6 +1174,8 @@ class Brain:
         self._last_typed_text: str | None = None
         self._last_action_cmd = ""
         self._last_action_t = None
+        self._opened_targets.clear()
+        self._opened_sites.clear()
         self._turn_waited = False
         self._prev_turn_mutated = False
         self._prev_turn_waited = False

@@ -373,6 +373,49 @@ def _find_app_path_registry(exe_name: str) -> str | None:
     return None
 
 
+def open_target_key(name: str) -> str:
+    """Stable identity for duplicate-open protection (`b站` == its URL)."""
+    cleaned = str(name or "").strip().strip('"').strip("'")
+    if not cleaned:
+        return ""
+    low = cleaned.lower()
+    compact = "".join(low.split())
+    target = WEBSITE_ALIASES.get(low) or WEBSITE_ALIASES.get(compact)
+    if target:
+        cleaned = target
+        low = target.lower()
+    if cleaned.lower().startswith(("http://", "https://")):
+        try:
+            from urllib.parse import urlsplit
+            parts = urlsplit(cleaned)
+            host = parts.netloc.lower().removeprefix("www.")
+            path = parts.path.rstrip("/")
+            query = ("?" + parts.query) if parts.query else ""
+            return f"url:{host}{path}{query}"
+        except Exception:
+            return "url:" + low.rstrip("/")
+    if low in ("browser", "浏览器"):
+        return "browser"
+    folder = _FOLDERS.get(low) or _FOLDERS.get(compact)
+    if folder is not None:
+        return "folder:" + folder.lower()
+    return "app:" + compact
+
+
+def open_site_key(name: str) -> str:
+    """Site identity for URL opens (www.bilibili.com and search.bilibili.com match)."""
+    key = open_target_key(name)
+    if not key.startswith("url:"):
+        return ""
+    host = key[4:].split("/", 1)[0].split("?", 1)[0].lower()
+    parts = host.split(".")
+    if len(parts) >= 3 and ".".join(parts[-2:]) in {"com.cn", "com.hk", "com.tw", "co.uk", "com.au"}:
+        return "site:" + ".".join(parts[-3:])
+    if len(parts) >= 2:
+        return "site:" + ".".join(parts[-2:])
+    return "site:" + host if host else ""
+
+
 def resolve_target(name: str) -> tuple[str, str] | None:
     """Resolve `name` to `(kind, target)` where kind is 'uri', 'folder', 'shortcut', or 'exe'."""
     cleaned = name.strip().strip('"').strip("'")

@@ -19,7 +19,7 @@ import websockets
 from .._win32 import ensure_dpi_aware
 from ..act.events import HeldState, plan_events, release_all
 from ..act.mapping import Mapping
-from ..act.win_open import open_target, prepare_app
+from ..act.win_open import open_site_key, open_target, open_target_key, prepare_app
 from ..act.windows import WindowsBackend
 from ..capture.displays import list_displays
 from ..capture.gate import ChangeGate, detail_changed, detail_thumb, downscale
@@ -153,6 +153,8 @@ class FreefallWindowsClient:
         self._spoken = ""
         self._edit_result = ""
         self._completed_steps: list[str] = []
+        self._opened_targets: set[str] = set()
+        self._opened_sites: set[str] = set()
         self._prior_steps = []
         self._routines = Macros(routine_dir)
         self._server_routines = False
@@ -441,6 +443,8 @@ class FreefallWindowsClient:
         self._checkpoint_enabled = True
         self._last_task_text = text.strip()
         self._completed_steps.clear()
+        self._opened_targets.clear()
+        self._opened_sites.clear()
         self._prior_steps = []
         self._save_snapshot(text.strip(), task.name, status="active", steps=[])
         self._delivery = asyncio.create_task(self._deliver_desktop(text, task, generation, voice))
@@ -2200,6 +2204,8 @@ class FreefallWindowsClient:
                 prior, self._resume_steps = self._resume_steps, None
                 self._prior_steps = prior[1] if prior and prior[0] == title else []
                 self._completed_steps.clear()
+                self._opened_targets.clear()
+                self._opened_sites.clear()
                 self._last_navigation = None
                 self._nav_receipts = []
                 if self._nav_request and title != self._nav_request.text:
@@ -2495,9 +2501,21 @@ class FreefallWindowsClient:
         if bound and cmd.verb in ("open", "paint", "hold", "task"):
             return {"cmd_id": cmd_id, "ok": False, "error": "请在剪辑窗口内操作"}
         if cmd.verb == "open":
+            target = str(cmd.args.get("text", ""))
+            key = open_target_key(target)
+            site = open_site_key(target)
+            task_text = (self._last_task_text or "").lower()
+            reopen = any(w in task_text for w in ("重新打开", "再打开", "新标签", "新窗口", "两个", "多个", "几个", "比较", "对比", "reopen", "new tab", "new window"))
+            if not reopen and ((key and key in self._opened_targets) or (site and site in self._opened_sites)):
+                self.cb.on_log("act", f"{line} -> skipped duplicate open")
+                return {"cmd_id": cmd_id, "ok": True, "skipped": "duplicate_open"}
             dry = mode != "drive"
-            ok, msg = await asyncio.to_thread(open_target, str(cmd.args.get("text", "")), dry_run=dry)
+            ok, msg = await asyncio.to_thread(open_target, target, dry_run=dry)
             self.cb.on_log("dry-run" if dry else "act", f"{line} -> {msg}")
+            if ok and key:
+                self._opened_targets.add(key)
+            if ok and site:
+                self._opened_sites.add(site)
             return {"cmd_id": cmd_id, "ok": ok, **({} if ok else {"error": msg})}
 
         if cmd.verb == "paint":
