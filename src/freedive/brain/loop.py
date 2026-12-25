@@ -45,6 +45,12 @@ _REOPEN_INTENT = re.compile(
     r"reopen|new\s+(?:tab|window)|open\s+.{0,8}(?:two|multiple|several)",
     re.I,
 )
+_PROTECTED_CLOSE_APPS = re.compile(r"\b(antigravity|freedive|freefall)\b|反重力", re.I)
+_MULTI_CLOSE_INTENT = re.compile(r"所有|全部|两个|多个|几个|都关|\b(?:all|both|multiple|several)\b", re.I)
+_DIALOG_ONLY_TASK = re.compile(
+    r"^(?:(?:嗯|哦|那个|哎|好|行)[，,、\s]*)?(?:不要保存|不保存|别保存|放弃保存|保存|取消|确定|确认|算了)[。！!.]*$",
+    re.I,
+)
 _EDITOR_WINDOW = re.compile(
     r"记事本|notepad|microsoft word|wps|备忘录|vscode|visual studio code|cursor|pycharm|obsidian|typora|sublime",
     re.I,
@@ -496,6 +502,37 @@ class Brain:
                     )
                 self._finish_timing(timing)
                 return
+        # Safety guard against closing unrelated foreground windows with alt+f4:
+        # 1) Never allow alt+f4 on a save-dialog reply ("不要保存"/"不保存").
+        # 2) Never allow alt+f4 to close Antigravity/Freedive unless explicitly named.
+        # 3) Never allow a second alt+f4 in the same task unless multi-close was asked.
+        if not self.cfg.guide and cmd.verb == "press":
+            keys_lc = {str(k).lower() for k in (cmd.args.get("keys") or ())}
+            if {"alt", "f4"} <= keys_lc or {"option", "f4"} <= keys_lc:
+                win_now = (self.table.window_title if self.table and self.table.window_title else "") or self.active_window_title()
+                block_reason = ""
+                if _DIALOG_ONLY_TASK.match((self.task or "").strip()):
+                    block_reason = (
+                        "Blocked alt+f4 on a dialog-response task: only click or press the dialog button "
+                        "(e.g. 不保存 / 保存 / 取消), do NOT close the window behind it."
+                    )
+                elif _PROTECTED_CLOSE_APPS.search(win_now) and not _PROTECTED_CLOSE_APPS.search(self.task or ""):
+                    block_reason = (
+                        f"Blocked alt+f4 on protected window {win_now!r}: the user did not ask to close it."
+                    )
+                elif getattr(self, "_alt_f4_count", 0) >= 1 and not _MULTI_CLOSE_INTENT.search(self.task or ""):
+                    block_reason = (
+                        "Blocked repeated alt+f4: only one window close is allowed per task to avoid closing unrelated apps. "
+                        "Check the active window title and write done."
+                    )
+                if block_reason:
+                    timing.dispatched_t = self.clock.now()
+                    timing.extra["verdict"] = "deny_close_guard"
+                    self.confirmed.append(f"{cmd.as_written} (blocked: close safety guard)")
+                    self.feedback.append(block_reason)
+                    self._log("close_guard_blocked", line=cmd.raw, window=win_now)
+                    self._finish_timing(timing)
+                    return
         # Assessment can await a decision while a new dialog appears. Check both
         # the planner snapshot and the latest UI immediately before posting input.
         if not self.cfg.guide and not self.cfg.dry_run and cmd.verb in MUTATING:
@@ -534,6 +571,8 @@ class Brain:
                 self._last_typed_text = None
             elif cmd.verb == "press":
                 keys = {str(k).lower() for k in (cmd.args.get("keys") or ())}
+                if {"alt", "f4"} <= keys or {"option", "f4"} <= keys:
+                    self._alt_f4_count = getattr(self, "_alt_f4_count", 0) + 1
                 has_mod = bool(keys & {"control", "ctrl", "cmd", "alt"})
                 reset_keys = {"backspace", "delete", "escape"}
                 if not self._in_editor_window():
@@ -1236,6 +1275,7 @@ class Brain:
         self._last_typed_text: str | None = None
         self._last_typed_click: tuple[float, float] | None = None
         self._last_click_pos: tuple[float, float] | None = None
+        self._alt_f4_count = 0
         self._last_action_cmd = ""
         self._last_action_t = None
         self._opened_targets.clear()

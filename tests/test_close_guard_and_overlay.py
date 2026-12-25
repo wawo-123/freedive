@@ -1,0 +1,90 @@
+"""Regression tests for alt+f4 window-close safety guard, ASR slip, and overlay box."""
+from __future__ import annotations
+
+import asyncio
+
+from freedive.audio.asr_corrector import correct_command_text
+from test_brain import make
+
+
+def test_asr_corrects_jishide_to_jishiben_in_command():
+    assert correct_command_text("把这个计时的关掉") == "把这个记事本关掉"
+    assert correct_command_text("打开计时的") == "打开记事本"
+
+
+def test_alt_f4_blocked_on_dialog_response_task():
+    brain, provider, backend, _ = make(
+        ["press alt+f4\n", 'press n\ndone "ok"\n'],
+        max_turns=3,
+        early_done_threshold=None,
+        verify_done=False,
+        app_response_timeout_s=0.01,
+    )
+    brain.cfg.dry_run = False
+    brain.active_window_title = lambda: "无标题 - 画图"
+    result = asyncio.run(brain.run("不要保存。"))
+    assert result.status == "done"
+    assert not any(e.kind == "key_down" and e.key == "f4" for e in backend.posted)
+    assert any("blocked: close safety guard" in c for c in brain.confirmed)
+    assert "dialog-response task" in provider.calls[1]["messages"][1].content
+
+
+def test_alt_f4_blocked_on_protected_antigravity_window():
+    brain, _provider, backend, _ = make(
+        ['press alt+f4\ndone "ok"\n'],
+        max_turns=2,
+        early_done_threshold=None,
+        verify_done=False,
+        app_response_timeout_s=0.01,
+    )
+    brain.cfg.dry_run = False
+    brain.active_window_title = lambda: "Freefall-win Project Bug ... - Antigravity"
+    result = asyncio.run(brain.run("把这个记事本关掉"))
+    assert result.status == "done"
+    assert not any(e.kind == "key_down" and e.key == "f4" for e in backend.posted)
+    assert any("blocked: close safety guard" in c for c in brain.confirmed)
+
+
+def test_alt_f4_blocked_on_second_attempt_in_same_task():
+    brain, provider, backend, _ = make(
+        ["press alt+f4\n", 'press alt+f4\ndone "ok"\n'],
+        max_turns=3,
+        early_done_threshold=None,
+        verify_done=False,
+        app_response_timeout_s=0.01,
+    )
+    brain.cfg.dry_run = False
+    brain.active_window_title = lambda: "*note - Notepad"
+    result = asyncio.run(brain.run("把记事本关掉"))
+    assert result.status == "done"
+    f4_downs = [e for e in backend.posted if e.kind == "key_down" and e.key == "f4"]
+    assert len(f4_downs) == 1
+    assert any("blocked: close safety guard" in c for c in brain.confirmed)
+    assert any("only one window close is allowed" in f for f in brain.feedback)
+
+
+def test_overlay_does_not_show_unanchored_green_box():
+    from freedive.winapp.overlay import CompanionOverlay
+
+    # Test state logic without requiring a full GUI event loop if QApplication exists or can be created.
+    from PySide6.QtWidgets import QApplication
+
+    app = QApplication.instance() or QApplication([])
+    assert app is not None
+    ov = CompanionOverlay()
+    try:
+        ov.set_state("Thinking", "测试任务")
+        assert ov._visible_until == 0.0
+        ov.set_state("Working", "第 1 步 · 点击")
+        assert ov._visible_until == 0.0
+        assert ov._has_target is False
+        ov.move_companion(200, 300, "Working", "click 200 300")
+        assert ov._has_target is True
+        assert ov._visible_until > 0.0
+        ov.set_state("Done")
+        assert ov._visible_until == 0.0
+        assert ov._has_target is False
+    finally:
+        ov._timer.stop()
+        ov.hide()
+        ov.close()

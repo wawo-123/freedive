@@ -97,6 +97,7 @@ class CompanionOverlay(QWidget):
         self._dst_y = self._cur_y
         self._state = "Idle"
         self._caption = ""
+        self._has_target = False
         self._visible_until = 0.0
         self._phase = 0.0
         self._ink: list[_InkItem] = []
@@ -116,12 +117,13 @@ class CompanionOverlay(QWidget):
             _exclude_from_capture(self)
             self._affinity_applied = True
 
-    def move_companion(self, screen_x: float, screen_y: float, state: str, caption: str = "", ttl_s: float = 3.5) -> None:
+    def move_companion(self, screen_x: float, screen_y: float, state: str, caption: str = "", ttl_s: float = 1.4) -> None:
         nx = (screen_x - self._origin_x) / self.devicePixelRatioF()
         ny = (screen_y - self._origin_y) / self.devicePixelRatioF()
         moved_far = math.hypot(nx - self._dst_x, ny - self._dst_y) >= 18.0
         self._dst_x = nx
         self._dst_y = ny
+        self._has_target = True
         self._state = state
         self._caption = caption[:90]
         now = time.monotonic()
@@ -141,14 +143,16 @@ class CompanionOverlay(QWidget):
             self._caption = caption[:90]
         elif state in ("Idle", "Listening", "Done", "Paused"):
             self._caption = ""
-        if state in ("Thinking", "Working", "Waiting for you"):
-            self._visible_until = time.monotonic() + 30.0
-            self._ensure_shown()
-        elif state in ("Idle", "Listening") and not caption:
+        if state in ("Idle", "Listening", "Paused", "Done", "Thinking"):
             self._visible_until = 0.0
+            self._has_target = False
             self._trail.clear()
+        elif state in ("Working", "Waiting for you"):
+            # Only keep the floating box visible when anchored to a real action coordinate.
+            self._visible_until = (time.monotonic() + ttl_s) if self._has_target else 0.0
         else:
-            self._visible_until = time.monotonic() + ttl_s
+            self._visible_until = time.monotonic() + ttl_s if self._has_target else 0.0
+        if self._visible_until > 0:
             self._ensure_shown()
         self.update()
 
@@ -263,7 +267,7 @@ class CompanionOverlay(QWidget):
                 painter.drawEllipse(QPointF(rp.x, rp.y), r2, r2)
 
         # 2. Draw glowing fading cursor trail + Companion orb + edge-aware label bubble
-        if now < self._visible_until and not self._ink:
+        if now < self._visible_until and not self._ink and self._has_target:
             base_col = STATE_COLORS.get(self._state, QColor("#38bdf8"))
             if len(self._trail) >= 2:
                 pts = list(self._trail)
