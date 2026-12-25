@@ -585,7 +585,7 @@ def _focus_existing_exe(exe_path: str) -> bool:
                 pname = Path(buf.value).name.lower()
                 if pname in accepted:
                     found_hwnd.append(int(hwnd))
-                    return False
+                    return True
                 # UWP windows hosted by ApplicationFrameHost.exe (e.g., Windows 11 Calculator)
                 if pname == "applicationframehost.exe" and target_name == "calc.exe":
                     tbuf = ctypes.create_unicode_buffer(128)
@@ -593,7 +593,7 @@ def _focus_existing_exe(exe_path: str) -> bool:
                     title = tbuf.value.strip().lower()
                     if "计算器" in title or "calculator" in title:
                         found_hwnd.append(int(hwnd))
-                        return False
+                        return True
         finally:
             kernel32.CloseHandle(hproc)
         return True
@@ -624,6 +624,8 @@ def _focus_existing_exe(exe_path: str) -> bool:
     user32.EnumWindows(WNDENUMPROC(enum_cb), 0)
     if not found_hwnd:
         return False
+    # Prefer non-minimized real windows before minimized ones.
+    found_hwnd.sort(key=lambda h: bool(user32.IsIconic(h)))
     for hwnd in found_hwnd:
         # Prefer the non-minimized window if the packaged and legacy frames
         # are both present. Restore only a real window, never a cloaked child.
@@ -648,6 +650,8 @@ def _focus_existing_exe(exe_path: str) -> bool:
         try:
             user32.BringWindowToTop(hwnd)
             user32.SetForegroundWindow(hwnd)
+            if user32.GetForegroundWindow() != hwnd and hasattr(user32, "SwitchToThisWindow"):
+                user32.SwitchToThisWindow(hwnd, True)
         finally:
             for tid in attached:
                 user32.AttachThreadInput(cur_tid, tid, False)

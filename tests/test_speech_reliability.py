@@ -43,6 +43,22 @@ def test_transient_recovery(monkeypatch):
     assert post.await_count == 2
 
 
+def test_doubao_normal_silence_returns_empty_not_error(monkeypatch):
+    response = httpx.Response(
+        200,
+        headers={
+            'X-Api-Status-Code': '20000003',
+            'X-Api-Message': '[Normal silence audio] no valid speech in audio',
+        },
+        json={'audio_info': {'duration': 100}, 'result': {'text': ''}},
+    )
+    post = AsyncMock(return_value=response)
+    monkeypatch.setattr(stt, 'client', lambda _: SimpleNamespace(post=post))
+    engine = stt.DoubaoASRTranscription(token='secret')
+    assert asyncio.run(engine.transcribe(b'\x01\x10' * 16000, 16000)) == ''
+    assert post.await_count == 1
+
+
 @pytest.mark.parametrize('url,host', [
     ('http://localhost:8767/v1', 'localhost'), ('http://[::1]:8767/v1', '::1'),
     ('http://127.0.0.2:8767', '127.0.0.2'), ('http://127.0.0.1:87670', None),

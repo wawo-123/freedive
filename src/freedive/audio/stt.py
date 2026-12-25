@@ -137,7 +137,22 @@ def _doubao_result(resp: httpx.Response) -> str:
     if status >= 400 or code:
         # Use provider hints only for classification. Never echo response data.
         hint = (resp.headers.get("x-api-message", "") + " " + resp.text[:2048]).lower()
-        if status < 500 and any(x in hint for x in ("silent audio", "audio is silent", "no speech", "静音", "无有效语音")):
+        if status < 500 and (
+            code == "20000003"
+            or any(
+                x in hint
+                for x in (
+                    "silent audio",
+                    "silence audio",
+                    "audio is silent",
+                    "normal silence",
+                    "no speech",
+                    "no valid speech",
+                    "静音",
+                    "无有效语音",
+                )
+            )
+        ):
             return ""
         if status == 401 or code == "401":
             kind = "auth"
