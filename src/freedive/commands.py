@@ -33,7 +33,7 @@ from typing import Any, Union
 
 from .act.keys import MODIFIERS, normalize_key, parse_combo
 
-INK_VERBS = {"circle", "arrow", "highlight", "clear"}
+INK_VERBS = {"circle", "heart", "star", "arrow", "highlight", "clear"}
 VERBS = {
     "move", "click", "double", "drag", "stroke", "paint", "scroll", "type", "press", "hold", "release",
     "wait", "inspect", "say", "done", "task", "note", "point", "focus", "open", "ink",
@@ -56,7 +56,7 @@ SHOW_VERBS = {"point_at", "el_point"} | INK_VERBS
 # Element-id lines the client resolves in its table (acting or not).
 ELEMENT_REF_VERBS = ELEMENT_VERBS | {"el_point"}
 # Lines with screenshot coordinates (grid conversion, stale checks).
-COORD_VERBS = POINTER | {"point_at", "circle", "arrow", "highlight"}
+COORD_VERBS = POINTER | {"point_at", "circle", "heart", "star", "arrow", "highlight"}
 # Everything Guide mode lets through. Anything else (including `open`) is
 # refused in code (brain and client), so a verb added later is refused until
 # it is listed here.
@@ -277,7 +277,7 @@ def _element_line(verb: str, verb_raw: str, verb_word: str, rest: str, raw: str,
 
 
 def _ink_line(verb: str, verb_word: str, rest: str, raw: str, index: int, in_bounds) -> Parsed | None:
-    """`circle X Y R ["label"]`, `arrow X1 Y1 X2 Y2 ["label"]`, `highlight X Y W H ["label"]`, `clear`.
+    """`circle|heart|star X Y R ["label"]`, `arrow X1 Y1 X2 Y2 ["label"]`, `highlight X Y W H ["label"]`, `clear`.
     A line that does not start with a number ("Circle the total") is prose."""
 
     def bad(reason: str) -> Rejected:
@@ -285,36 +285,37 @@ def _ink_line(verb: str, verb_word: str, rest: str, raw: str, index: int, in_bou
 
     if verb == "clear":
         return Command("clear", {}, raw, index) if not rest else None
-    n = {"circle": 3, "arrow": 4, "highlight": 4}[verb]
+    n = {"circle": 3, "heart": 3, "star": 3, "arrow": 4, "highlight": 4}[verb]
     m_nums = re.match(rf"^((?:{_NUM}[\s,]+){{{n - 1}}}{_NUM})(.*)$", rest.strip())
     if not m_nums:
         first = rest.strip().split()[:1]
         if not first or not re.match(_NUM, first[0]):
             return None
-        return bad({"circle": "circle needs X Y R", "arrow": "arrow needs X1 Y1 X2 Y2",
-                    "highlight": "highlight needs X Y W H"}[verb])
+        return bad({"circle": "circle needs X Y R", "heart": "heart needs X Y R", "star": "star needs X Y R",
+                    "arrow": "arrow needs X1 Y1 X2 Y2", "highlight": "highlight needs X Y W H"}[verb])
     num_tokens = [t for t in re.split(r"[\s,]+", m_nums.group(1)) if t]
     tail = m_nums.group(2).strip()
     label = ""
     if tail:
         parsed_label = _label(tail)
         if parsed_label is None:
-            return bad({"circle": 'circle needs X Y R ["label"]', "arrow": 'arrow needs X1 Y1 X2 Y2 ["label"]',
+            return bad({"circle": 'circle needs X Y R ["label"]', "heart": 'heart needs X Y R ["label"]',
+                        "star": 'star needs X Y R ["label"]', "arrow": 'arrow needs X1 Y1 X2 Y2 ["label"]',
                         "highlight": 'highlight needs X Y W H ["label"]'}[verb])
         label = parsed_label
     v = _nums(num_tokens, n)
     if v is None:
-        return bad({"circle": "circle needs X Y R", "arrow": "arrow needs X1 Y1 X2 Y2",
-                    "highlight": "highlight needs X Y W H"}[verb])
-    if verb == "circle":
+        return bad({"circle": "circle needs X Y R", "heart": "heart needs X Y R", "star": "star needs X Y R",
+                    "arrow": "arrow needs X1 Y1 X2 Y2", "highlight": "highlight needs X Y W H"}[verb])
+    if verb in {"circle", "heart", "star"}:
         if not in_bounds(v[0], v[1]):
-            return bad(f"circle centre {v[0]},{v[1]} outside screenshot")
+            return bad(f"{verb} centre {v[0]},{v[1]} outside screenshot")
         if v[2] <= 0:
-            return bad("circle needs a positive R")
+            return bad(f"{verb} needs a positive R")
         args = {"x": v[0], "y": v[1], "r": v[2]}
         if label:
             args["label"] = label
-        return Command("circle", args, raw, index)
+        return Command(verb, args, raw, index)
     if verb == "arrow":
         if not (in_bounds(v[0], v[1]) and in_bounds(v[2], v[3])):
             return bad("arrow point outside screenshot")
@@ -568,14 +569,16 @@ def format_command(cmd: Command) -> str:
         return f"stroke {flat}"
     if cmd.verb == "scroll":
         return f"scroll {a['x']} {a['y']} {a['dx']} {a['dy']}"
-    if cmd.verb in {"inspect", "highlight"}:
-        return f"{cmd.verb} {a['x']} {a['y']} {a['w']} {a['h']}"
+    if cmd.verb == "inspect":
+        return f"inspect {a['x']} {a['y']} {a['w']} {a['h']}"
+    if cmd.verb == "highlight":
+        return f"highlight {a['x']} {a['y']} {a['w']} {a['h']}" + (f" {quote(a['label'])}" if a.get("label") else "")
     if cmd.verb == "point_at":
         return f"point {a['x']} {a['y']}" + (f" {quote(a['label'])}" if a.get("label") else "")
-    if cmd.verb == "circle":
-        return f"circle {a['x']} {a['y']} {a['r']}"
+    if cmd.verb in {"circle", "heart", "star"}:
+        return f"{cmd.verb} {a['x']} {a['y']} {a['r']}" + (f" {quote(a['label'])}" if a.get("label") else "")
     if cmd.verb == "arrow":
-        return f"arrow {a['x1']} {a['y1']} {a['x2']} {a['y2']}"
+        return f"arrow {a['x1']} {a['y1']} {a['x2']} {a['y2']}" + (f" {quote(a['label'])}" if a.get("label") else "")
     return cmd.raw
 
 
@@ -597,7 +600,7 @@ def grid_to_frame(cmd: Command, width: int, height: int) -> Command:
         a["points"] = [(grid_to_px(px, width), grid_to_px(py, height)) for px, py in a["points"]]
     if cmd.verb in {"inspect", "highlight"}:
         a["w"], a["h"] = grid_len_to_px(a["w"], width), grid_len_to_px(a["h"], height)
-    if cmd.verb == "circle":
+    if cmd.verb in {"circle", "heart", "star"}:
         a["r"] = grid_len_to_px(a["r"], round((width + height) / 2))
     out = Command(cmd.verb, a, cmd.raw, cmd.index, source=cmd.raw)
     out.raw = format_command(out)

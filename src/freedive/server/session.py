@@ -855,8 +855,9 @@ class Session:
                     ))
                 b.hints.append(
                     f"Screen annotation requested: {annotation}. Use the latest screenshot. "
-                    "You CAN draw crisp text labels directly on the screen overlay using "
-                    "`point X Y \"text\"`, `arrow X1 Y1 X2 Y2 \"text\"`, `circle X Y R \"text\"`, or `highlight X Y W H \"text\"`! "
+                    "You CAN draw shapes and crisp text labels directly on the screen overlay using "
+                    "`heart X Y R [\"label\"]`, `star X Y R [\"label\"]`, `circle X Y R [\"label\"]`, "
+                    "`highlight X Y W H [\"label\"]`, `arrow X1 Y1 X2 Y2 [\"label\"]`, or `point X Y \"text\"`! "
                     "NEVER say you cannot write text on screen, and never open Notepad or Paint. "
                     "Show the requested shape + exact value label first, then a short explanation in the user's language. "
                     "For an arrow use arrow X1 Y1 X2 Y2 \"label\" with the TIP at the target. "

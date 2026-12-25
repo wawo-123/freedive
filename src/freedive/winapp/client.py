@@ -3025,13 +3025,15 @@ class FreefallWindowsClient:
             if label:
                 payload["label"] = label
             self.cb.on_ink("pointer", payload, "#38bdf8", ttl)
-        elif cmd.verb == "circle":
+        elif cmd.verb in {"circle", "heart", "star"}:
             sx, sy = self._frame_to_screen(float(a["x"]), float(a["y"]))
             sx2, _ = self._frame_to_screen(float(a["x"]) + float(a["r"]), float(a["y"]))
-            payload = {"x": sx, "y": sy, "r": max(16.0, abs(sx2 - sx))}
+            min_r = 24.0 if cmd.verb in {"heart", "star"} else 16.0
+            payload = {"x": sx, "y": sy, "r": max(min_r, abs(sx2 - sx))}
             if label:
                 payload["label"] = label
-            self.cb.on_ink("circle", payload, "#38bdf8", ttl)
+            color = {"circle": "#38bdf8", "heart": "#f43f5e", "star": "#facc15"}[cmd.verb]
+            self.cb.on_ink(cmd.verb, payload, color, 15000 if (label or cmd.verb in {"heart", "star"}) else ttl)
         elif cmd.verb == "arrow":
             sx1, sy1 = self._frame_to_screen(float(a["x1"]), float(a["y1"]))
             sx2, sy2 = self._frame_to_screen(float(a["x2"]), float(a["y2"]))

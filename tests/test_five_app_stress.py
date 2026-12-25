@@ -66,3 +66,21 @@ def test_screen_label_annotation_and_ink_labels():
     assert isinstance(a, Command) and a.args["label"] == "正方形 ABCD = 16"
     h = parse_line('highlight 580 160 200 200 "面积 = 16"', width=960, height=540)
     assert isinstance(h, Command) and h.args["label"] == "面积 = 16"
+
+
+def test_screen_overlay_heart_and_star_routing():
+    from freedive import instant
+    from freedive.commands import Command, GUIDE_VERBS, format_command, grid_to_frame, parse_line
+
+    assert instant.screen_annotation("在当前屏幕上直接画一个爱心。") == "heart"
+    assert instant.screen_annotation("直接在当前的屏幕上画一个爱心。") == "heart"
+    assert instant.screen_annotation("在屏幕上画一颗五角星") == "star"
+    assert instant.screen_annotation("打开画图画一个爱心") == ""
+    assert {"heart", "star"} <= GUIDE_VERBS
+
+    hc = parse_line('heart 480 270 80 "送给你"', width=960, height=540)
+    assert isinstance(hc, Command) and hc.verb == "heart" and hc.args["label"] == "送给你"
+    sc = parse_line("star 500 500 90", width=1000, height=1000)
+    assert isinstance(sc, Command) and sc.verb == "star"
+    scaled = grid_to_frame(hc, 960, 540)
+    assert 'label' in scaled.args and '"送给你"' in format_command(scaled)

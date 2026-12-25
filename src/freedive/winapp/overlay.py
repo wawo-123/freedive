@@ -226,6 +226,34 @@ class CompanionOverlay(QWidget):
                 cy = float(p.get("y", 0)) - self._origin_y
                 r = float(p.get("r", 32))
                 painter.drawEllipse(QPointF(cx, cy), r, r)
+            elif it.shape == "heart":
+                cx = float(p.get("x", 0)) - self._origin_x
+                cy = float(p.get("y", 0)) - self._origin_y
+                r = max(20.0, float(p.get("r", 64)))
+                path = QPainterPath()
+                path.moveTo(cx, cy + r * 0.85)
+                path.cubicTo(cx - r * 1.15, cy + r * 0.15, cx - r * 1.15, cy - r * 0.90, cx, cy - r * 0.30)
+                path.cubicTo(cx + r * 1.15, cy - r * 0.90, cx + r * 1.15, cy + r * 0.15, cx, cy + r * 0.85)
+                fill = QColor(col)
+                fill.setAlphaF(0.36 * alpha)
+                painter.setBrush(QBrush(fill))
+                painter.setPen(QPen(col, 4.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+                painter.drawPath(path)
+            elif it.shape == "star":
+                cx = float(p.get("x", 0)) - self._origin_x
+                cy = float(p.get("y", 0)) - self._origin_y
+                r_out = max(20.0, float(p.get("r", 64)))
+                r_in = r_out * 0.42
+                pts = []
+                for i in range(10):
+                    ang = -math.pi / 2 + i * (math.pi / 5)
+                    rad = r_out if i % 2 == 0 else r_in
+                    pts.append(QPointF(cx + rad * math.cos(ang), cy + rad * math.sin(ang)))
+                fill = QColor(col)
+                fill.setAlphaF(0.32 * alpha)
+                painter.setBrush(QBrush(fill))
+                painter.setPen(QPen(col, 4.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+                painter.drawPolygon(QPolygonF(pts))
             elif it.shape == "rect":
                 x = float(p.get("x", 0)) - self._origin_x
                 y = float(p.get("y", 0)) - self._origin_y
@@ -253,7 +281,7 @@ class CompanionOverlay(QWidget):
                     painter.drawLine(QPointF(x1, y1), tip)
                     painter.drawPolygon(QPolygonF([tip, p1, p2]))
             if it.label:
-                if it.shape == "circle":
+                if it.shape in {"circle", "heart", "star"}:
                     ax = float(p.get("x", 0)) - self._origin_x
                     ay = float(p.get("y", 0)) - self._origin_y - float(p.get("r", 32)) - 22
                 elif it.shape == "rect":

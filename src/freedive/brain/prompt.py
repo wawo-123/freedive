@@ -116,6 +116,8 @@ Commands (coordinates are pixels in the attached screenshot, origin top-left):
 say "short answer"              (spoken aloud: concise, accurate, plain answer in the user's language)
 point X Y "label"               (pointer arrow flies to X Y and draws a crisp text pill directly on screen; the user's cursor does not move)
 circle X Y R ["label"]          (draw a circle of radius R around X Y, with an optional on-screen text label)
+heart X Y R ["label"]           (draw a glowing pink/red heart centered at X Y with radius R directly on screen)
+star X Y R ["label"]            (draw a glowing gold 5-point star centered at X Y with radius R directly on screen)
 arrow X1 Y1 X2 Y2 ["label"]     (draw an arrow from X1 Y1 to X2 Y2, with an optional on-screen text label at the tail)
 highlight X Y W H ["label"]     (outline a rectangle, with an optional on-screen text label)
 clear                           (erase your drawings)
