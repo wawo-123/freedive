@@ -6,7 +6,14 @@ A **Windows community port (`freedive-win`)** built on [walidboulanouar/freefall
 
 ## Quick Start
 
-1. **Desktop App (Recommended)**: Double-click `start_freedive.bat` (or install `Freedive-Windows-0.2.0-x64.msi`), or run:
+> [!IMPORTANT]
+> **Using cloud speech models requires configuring MORE THAN ONE model API!**
+> 1. **Main Brain (Planner, required · Vision LLM API)** — under **Settings → General** (e.g., `deepseek:deepseek-flash`, `GPT-6.1 Terra`, `openai:*`, `gemini:*`).
+> 2. **Cloud Speech-to-Text (STT, required 2nd API for cloud voice)** — under **Settings → Voice** (top pick: Doubao Seed-ASR 2.0 `DOUBAO_ASR_TOKEN`; or Groq / OpenAI / Gemini / SenseVoiceSmall). A Planner key alone does not cover cloud STT. Only local Whisper / Qwen3-ASR (NVIDIA GPU recommended) works without a 2nd key.
+> 3. **Text-to-Speech (TTS, free & no key by default)** — v0.2.1 defaults to **Microsoft Neural Edge TTS** (`zh-CN-XiaoxiaoNeural`, plus Xiaoyi/Yunxi/Yunjian/Yunyang/Aria/Guy) with automatic SAPI5 offline fallback. Only OpenAI-compatible cloud TTS requires a key.
+> 4. **(Optional) Painting / Image API** — under **Settings → Painting** (leave blank to reuse Main Brain).
+
+1. **Desktop App (Recommended)**: Double-click `start_freedive.bat` (or install `Freedive-Windows-0.2.1-x64.msi`), or run:
    ```powershell
    uv run freedive-app
    ```

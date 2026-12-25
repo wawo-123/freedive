@@ -1,12 +1,29 @@
-"""Multi-engine interruptible Windows TTS (offline SAPI5 voice switching + OpenAI-compatible TTS)."""
+"""Multi-engine interruptible Windows TTS (Microsoft Neural Edge TTS, offline SAPI5, and OpenAI-compatible TTS)."""
 from __future__ import annotations
 
+import asyncio
+import io
 import os
 import queue
+import re
 import subprocess
 import sys
 import threading
 import time
+import wave
+
+DEFAULT_EDGE_VOICE = "zh-CN-XiaoxiaoNeural"
+
+EDGE_TTS_VOICES: tuple[tuple[str, str], ...] = (
+    ("zh-CN-XiaoxiaoNeural", "晓晓 · 温暖自然女声（推荐）"),
+    ("zh-CN-XiaoyiNeural", "晓伊 · 活泼亲切女声"),
+    ("zh-CN-YunxiNeural", "云希 · 阳光自然男声"),
+    ("zh-CN-YunjianNeural", "云健 · 沉稳播报男声"),
+    ("zh-CN-YunyangNeural", "云扬 · 新闻播音男声"),
+    ("zh-TW-HsiaoChenNeural", "曉臻 · 台湾温柔女声"),
+    ("en-US-AriaNeural", "Aria · Natural English Female"),
+    ("en-US-GuyNeural", "Guy · Natural English Male"),
+)
 
 OPENAI_TTS_VOICES = (
     "alloy",
@@ -18,6 +35,35 @@ OPENAI_TTS_VOICES = (
     "coral",
     "sage",
 )
+
+_MD_CLEAN_RE = re.compile(r"[`*_~]+|#+\s*")
+
+
+def _clean_tts_text(text: str) -> str:
+    s = _MD_CLEAN_RE.sub("", text or "")
+    s = re.sub(r"\s+", " ", s).strip()
+    return s
+
+
+def _mp3_to_wav_bytes(mp3_bytes: bytes) -> bytes:
+    """Decode MP3 bytes in memory to 24 kHz mono PCM16 WAV using bundled PyAV."""
+    import av  # type: ignore[import-not-found]
+
+    buf = io.BytesIO()
+    with av.open(io.BytesIO(mp3_bytes), format="mp3") as container:
+        resampler = av.AudioResampler(format="s16", layout="mono", rate=24000)
+        pcm = bytearray()
+        for frame in container.decode(audio=0):
+            for out in resampler.resample(frame):
+                pcm.extend(bytes(out.planes[0]))
+        for out in resampler.resample(None):
+            pcm.extend(bytes(out.planes[0]))
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(24000)
+        wf.writeframes(bytes(pcm))
+    return buf.getvalue()
 
 
 def list_sapi_voices() -> list[str]:
@@ -51,7 +97,7 @@ class WindowsSpeaker:
         self,
         enabled: bool = True,
         *,
-        provider: str = "sapi5",
+        provider: str = "edge",
         voice: str = "",
         rate: int = 0,
         model: str = "tts-1",
@@ -59,7 +105,7 @@ class WindowsSpeaker:
         api_key: str = "",
     ) -> None:
         self.enabled = enabled
-        self.provider = (provider or "sapi5").strip().lower()
+        self.provider = (provider or "edge").strip().lower()
         self.voice_name = (voice or "").strip()
         self.rate = max(-5, min(5, int(rate or 0)))
         self.model = (model or "tts-1").strip()
@@ -187,6 +233,45 @@ class WindowsSpeaker:
         except Exception:
             pass
 
+    def _speak_edge(self, gen: int, text: str) -> bool:
+        with self._lock:
+            raw_voice = self.voice_name
+            rate = self.rate
+        # Ignore legacy SAPI5 voice names if user upgraded without clearing tts_voice.
+        if not raw_voice or "microsoft " in raw_voice.casefold() or "desktop" in raw_voice.casefold() or raw_voice in OPENAI_TTS_VOICES:
+            voice = DEFAULT_EDGE_VOICE
+        else:
+            voice = raw_voice
+        rate_str = f"{rate * 10:+d}%"
+        try:
+            import edge_tts  # type: ignore[import-not-found]
+
+            async def _synth() -> bytes:
+                comm = edge_tts.Communicate(text[:600], voice=voice, rate=rate_str)
+                chunks: list[bytes] = []
+                async for ch in comm.stream():
+                    if self._stop_flag or gen != self._gen:
+                        return b""
+                    if ch.get("type") == "audio" and ch.get("data"):
+                        chunks.append(ch["data"])
+                return b"".join(chunks)
+
+            mp3 = asyncio.run(_synth())
+            if not mp3:
+                return gen != self._gen or self._stop_flag
+            wav = _mp3_to_wav_bytes(mp3)
+            with self._lock:
+                if self._stop_flag or gen != self._gen:
+                    return True  # Interrupted while synthesizing; drop stale audio.
+                self._wave_until = time.monotonic() + max(0.8, len(wav) / 48000.0)
+            if sys.platform == "win32":
+                import winsound
+                winsound.PlaySound(wav, winsound.SND_MEMORY | winsound.SND_ASYNC)
+                return True
+            return False
+        except Exception:
+            return False
+
     def _speak_openai(self, gen: int, text: str) -> bool:
         with self._lock:
             url_base = self.base_url or os.environ.get("OPENAI_BASE_URL", "").strip().rstrip("/") or "https://api.openai.com/v1"
@@ -243,10 +328,19 @@ class WindowsSpeaker:
                 if gen != self._gen:
                     continue
                 provider = self.provider
+            cleaned = _clean_tts_text(text)
+            if not cleaned:
+                continue
             if provider == "openai":
-                if self._speak_openai(gen, text):
+                if self._speak_openai(gen, cleaned):
                     continue
-                # Fallback gracefully to offline SAPI5 when cloud TTS is unavailable.
+                # Fallback to free neural Edge TTS before offline SAPI5.
+                if self._speak_edge(gen, cleaned):
+                    continue
+            elif provider == "edge":
+                if self._speak_edge(gen, cleaned):
+                    continue
+                # Fallback gracefully to offline SAPI5 when network is unavailable.
             if use_com and self._voice is not None:
                 try:
                     with self._lock:
@@ -254,11 +348,11 @@ class WindowsSpeaker:
                             continue
                         self._apply_sapi_voice_locked()
                         # Async + purge so new utterances don't pile up
-                        self._voice.Speak(text, 3)
+                        self._voice.Speak(cleaned, 3)
                 except Exception:
                     pass
             elif sys.platform == "win32":
-                self._speak_powershell(text)
+                self._speak_powershell(cleaned)
 
     def _speak_powershell(self, text: str) -> None:
         safe = text.replace("'", "''")

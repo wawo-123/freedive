@@ -14,7 +14,7 @@
 <p>
   <a href="https://github.com/wawo-123/freedive/releases"><img alt="Windows x64 MSI" src="https://img.shields.io/badge/Windows%2010%2F11-x64%20MSI-0284c7?style=for-the-badge"></a>
   <img alt="Full-Duplex Voice" src="https://img.shields.io/badge/Voice-Full--Duplex%20AEC-059669?style=for-the-badge">
-  <img alt="Offline Voice" src="https://img.shields.io/badge/Offline%20Voice-Whisper%20%7C%20Qwen3--ASR%20%7C%20SAPI5-7c3aed?style=for-the-badge">
+  <img alt="Voice TTS" src="https://img.shields.io/badge/Voice-Edge%20Neural%20TTS%20%7C%20Whisper%20%7C%20Qwen3--ASR-7c3aed?style=for-the-badge">
   <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/License-AGPL--3.0%20%7C%20Commercial-f59e0b?style=for-the-badge"></a>
 </p>
 
@@ -112,10 +112,23 @@
 
 ---
 
-## Quick Start
+## Quick Start (3-Minute Setup)
+
+> [!IMPORTANT]
+> **Read this first: using cloud speech requires configuring MORE THAN ONE model API!**
+> Freedive splits screen reasoning and speech recognition into separate modules — **a single chat LLM API key is NOT enough for cloud voice**:
+>
+> | Role | Required? | Where to Set | Recommended Option |
+> | --- | --- | --- | --- |
+> | **1. Main Brain (Planner · Vision LLM API)** | **Yes** | **Settings → General** | Sees your screen and plans actions. Recommended: **`DeepSeek V4.1 Flash`** (`deepseek:deepseek-flash`) or **`GPT-6.1 Terra`** with `reasoning_effort=none`. |
+> | **2. Speech-to-Text (STT · Cloud Voice API)** | **Yes (for voice)** | **Settings → Voice** | **Must be configured with a 2nd separate API key when using cloud STT!** Top pick: **Doubao Seed-ASR 2.0** (`DOUBAO_ASR_TOKEN`, ~300–500 ms). Alternatives: Groq / OpenAI / Gemini / SenseVoiceSmall. (NVIDIA GPU users can switch to local Whisper / Qwen3-ASR with no 2nd key.) |
+> | **3. Text-to-Speech (TTS · Voice Reply)** | **No key needed** | **Settings → Voice** | Upgraded in v0.2.1 to **Microsoft Neural Edge TTS** (default `zh-CN-XiaoxiaoNeural`, plus Yunxi/Xiaoyi/Aria/Guy), **free with no API key** and automatic SAPI5 offline fallback. Only OpenAI-compatible cloud TTS requires a key. |
+> | **4. Painting / Image API** | Optional | **Settings → Painting** | Leave blank to reuse the Main Brain; set a separate key/model only for specialist artwork design or reference generation. |
+>
+> **Easiest recommended combo (2 API keys total)**: `Main Brain = DeepSeek V4.1 Flash key` + `Cloud STT = Doubao Seed-ASR 2.0 key` + `TTS = free Microsoft Neural Voice`.
 
 ### 1. Install & Launch
-- **Standalone MSI Installer (Recommended)**: Download `Freedive-Windows-0.2.0-x64.msi` from [Releases](https://github.com/wawo-123/freedive/releases) and run it (CPython 3.13 + native runtime bundled).
+- **Standalone MSI Installer (Recommended)**: Download `Freedive-Windows-0.2.1-x64.msi` from [Releases](https://github.com/wawo-123/freedive/releases) and run it (CPython 3.13 + Edge Neural TTS + native runtime bundled).
 - **Run from Source**:
   ```powershell
   git clone https://github.com/wawo-123/freedive.git

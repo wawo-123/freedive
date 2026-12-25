@@ -145,3 +145,14 @@ def test_passive_inspect_blue_box_suppressed_and_scaled(monkeypatch):
     _sh, p, _col, _ttl = seen[0]
     assert 958 <= p["x"] <= 964 and 538 <= p["y"] <= 544
     assert 196 <= p["w"] <= 204 and 156 <= p["h"] <= 164
+
+
+def test_edge_tts_default_and_cleanup():
+    from freedive.winapp.secrets import AppSettings
+    from freedive.winapp.tts import DEFAULT_EDGE_VOICE, EDGE_TTS_VOICES, _clean_tts_text
+
+    assert AppSettings().tts_provider == "edge"
+    ids = [vid for vid, _ in EDGE_TTS_VOICES]
+    assert DEFAULT_EDGE_VOICE in ids
+    assert "zh-CN-YunxiNeural" in ids
+    assert _clean_tts_text("**面积** = `16`  # ok") == "面积 = 16 ok"

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "freedive-win"
-version = "0.2.0"
+version = "0.2.1"
 description = "Freedive for Windows (freedive-win) — voice control, on-screen feedback, and verified desktop actions"
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -49,6 +49,7 @@ dependencies = [
   "comtypes>=1.2.0; sys_platform == 'win32'",
   "numpy>=1.26.0; sys_platform == 'win32'",
   "pypinyin>=0.53,<1",
+  "edge-tts>=7.4.2",
 ]
 
 [project.optional-dependencies]

@@ -106,7 +106,7 @@ def stage():
     subprocess.run([str(runtime / "python.exe"), "-B", "-c",
                     "from freedive.winapp import main; import win32gui, win32api, pythoncom, win32security, "
                     "uiautomation, winrt.windows.media.ocr, numpy, sounddevice, aec_audio_processing, "
-                    "faster_whisper, onnxruntime, pyaudiowpatch, mss, pypinyin, PIL, freedive.cli;"
+                    "faster_whisper, onnxruntime, pyaudiowpatch, mss, pypinyin, PIL, edge_tts, aiohttp, freedive.cli;"
                     "print('Windows runtime OK')"], check=True, env=clean)
 
 

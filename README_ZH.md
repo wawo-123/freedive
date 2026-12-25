@@ -14,7 +14,7 @@
 <p>
   <a href="https://github.com/wawo-123/freedive/releases"><img alt="Windows x64 MSI" src="https://img.shields.io/badge/Windows%2010%2F11-x64%20MSI-0284c7?style=for-the-badge"></a>
   <img alt="Full-Duplex Voice" src="https://img.shields.io/badge/Voice-Full--Duplex%20AEC-059669?style=for-the-badge">
-  <img alt="Offline Voice" src="https://img.shields.io/badge/Offline%20Voice-Whisper%20%7C%20Qwen3--ASR%20%7C%20SAPI5-7c3aed?style=for-the-badge">
+  <img alt="Voice TTS" src="https://img.shields.io/badge/Voice-Edge%20Neural%20TTS%20%7C%20Whisper%20%7C%20Qwen3--ASR-7c3aed?style=for-the-badge">
   <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/License-AGPL--3.0%20%7C%20Commercial-f59e0b?style=for-the-badge"></a>
 </p>
 
@@ -113,10 +113,23 @@
 
 ---
 
-## 快速开始
+## 快速开始（三分钟跑通 · 简要使用教程）
 
-### 1. 安装与启动
-- **独立安装包（推荐）**：前往 [Releases](https://github.com/wawo-123/freedive/releases) 下载 `Freedive-Windows-0.2.0-x64.msi` 并双击安装（内置独立 Python 3.13 运行时，无需预装开发环境）。
+> [!IMPORTANT]
+> **配之前先看这一条：如果使用云端语音模型，需要配置「不止一个」模型的 API！**
+> Freedive 把「看屏幕做决策」和「听懂你说话」拆成独立模块，**只填一个聊天大模型 Key 不能同时跑云端语音识别**：
+>
+> | 模块角色 | 是否必填 | 在哪填 | 说明 / 推荐组合 |
+> | --- | --- | --- | --- |
+> | **1. 主大脑（Planner · 视觉多模态 API）** | **必填** | **设置 → 常规** | 看屏幕、理解意图、操作电脑。推荐 **`DeepSeek V4.1 Flash`**（`deepseek:deepseek-flash`）或 **`GPT-6.1 Terra`**，`思考强度` 建议保持 `none`。 |
+> | **2. 语音识别（STT · 听懂你说话）** | **用语音就必填** | **设置 → 语音** | **使用云端语音时必须单独再配第 2 个 API Key**！首推 **豆包 Seed-ASR 2.0**（`DOUBAO_ASR_TOKEN`，中文最准、300–500 ms）；也支持 Groq / OpenAI / Gemini / SenseVoiceSmall。若你有 NVIDIA 独显，也可改用本地离线 Whisper / Qwen3-ASR（免第 2 个 Key）。 |
+> | **3. 语音播报（TTS · 说给你听）** | **默认免 Key** | **设置 → 语音** | v0.2.1 已默认升级为 **微软神经自然语音（Edge Neural）**（默认 **晓晓** `zh-CN-XiaoxiaoNeural`，可选晓伊/云希/云健/云扬等），**免费、不用填 Key、断网自动回退 SAPI5**。仅当你切到 OpenAI 兼容云端 TTS 时才需要额外 Key。 |
+> | **4. 绘画设计 / 生图模型 API** | 可选 | **设置 → 绘画** | 留空则直接复用主大脑；仅在想用专门视觉模型精修复杂画作或生成写实参考底图时再单独填第 3 个 API。 |
+>
+> **最省心推荐配置（共 2 个 API Key）**：`主大脑 = DeepSeek V4.1 Flash Key` + `语音识别 = 豆包 Seed-ASR 2.0 Key` + `语音播报 = 微软神经语音晓晓（免费免 Key）`。
+
+### 第 1 步：安装与启动
+- **独立安装包（推荐）**：前往 [Releases](https://github.com/wawo-123/freedive/releases) 下载 `Freedive-Windows-0.2.1-x64.msi` 并双击安装（内置独立 Python 3.13 运行时、Edge Neural TTS、UIA 与回声消除组件，无需预装开发环境）。
 - **源码运行**：
   ```powershell
   git clone https://github.com/wawo-123/freedive.git
@@ -124,26 +137,34 @@
   uv sync --locked --python 3.13
   .\start_freedive.bat
   ```
+  > 首次启动默认是 `fake:demo` + `Dry-run` 安全模式（不会乱点鼠标），按下面第 2–4 步填好 API 后再切到 **Drive** 模式即可真操控电脑。
 
-### 2. 语音识别与播报配置（影响体验的关键一步！）
+### 第 2 步：配第 1 个 API — 主大脑（Planner，必填）
+1. 打开 **设置 → 常规**。
+2. 选择支持**视觉理解（多模态）**的供应商和模型，填好对应 **API Key**（用 Windows DPAPI 本地加密保存于 `%APPDATA%\Freedive\secrets.dpapi`）：
+   - **DeepSeek**：`deepseek:deepseek-flash`（推荐，速度快）
+   - **OpenAI / 兼容中转站**：`openai:<model>` + 可选 `Base URL`
+   - 也支持 **Gemini**、**Anthropic**、**OpenRouter**、**本机 ChatGPT 登录** 或 **Ollama / LM Studio**。
+3. **思考强度 (`reasoning_effort`)** 建议保持 **`none`**（响应最快、TTFT 最低）。
 
-> **为什么语音模型最影响体验？** 语音识别的准确率和速度直接决定了 Freedive 80% 的顺手程度。如果你觉得识别慢、经常听错字（尤其是没有 NVIDIA 独显、靠 CPU 跑本地 Whisper 的电脑），**强烈建议优先配置「豆包语音 Seed-ASR 2.0」**——中文与中英混说识别最准，实测 300–500 ms 返回，只需填一个 API Key。
+### 第 3 步：配第 2 个 API — 云端语音识别 STT（使用云端语音时必填）
 
-#### 首选推荐：豆包语音 Seed-ASR 2.0（`doubao:volc.seedasr.sauc.duration`）手把手获取 Key 教程
-1. 打开 **火山引擎语音技术控制台**：https://console.volcengine.com/speech/app （没有账号先用手机号注册并完成个人实名认证）。
-2. 在控制台左侧菜单找到 **语音识别 → 豆包流式语音识别模型 2.0**（或大模型语音识别），点击 **开通服务 / 领取免费体验额度**（对应资源 ID：`volc.seedasr.sauc.duration`）。
-3. 创建一个应用后，进入该应用的 **API Key 管理 / 访问凭证** 页面，生成并复制 **API Key**。
-4. 打开 Freedive **设置 → 语音**：
-   - **语音识别预设** 选择 **`豆包语音 Seed-ASR 2.0`**（`doubao:volc.seedasr.sauc.duration`）；
-   - 将复制的 API Key 粘贴到 **`DOUBAO_ASR_TOKEN`**；
-   - **`DOUBAO_ASR_APP_ID` 留空即可**（新版单 Key 模式走 `X-Api-Key`；仅旧版应用同时有 App ID + Access Token 时才需两项都填）；
-   - 点击保存后，按住 `F8` 或打开「实时语音」即可体验极速精准识别！
+> **为什么单独强调第 2 个 API？** 语音识别的准确率与延迟直接决定 Freedive 80% 的体验。**没有 NVIDIA 独显、或者觉得本地 Whisper 太慢/总听错字的用户，强烈建议单独再开通豆包 Seed-ASR 2.0**（中文与中英混说最准，实测 300–500 ms 返回，和主大脑不是同一个 Key）。
 
-> 也支持其他高速云端语音识别：Groq Whisper Turbo（`groq:whisper-large-v3-turbo`）、OpenAI（`openai:gpt-4o-mini-transcribe`）、Gemini（`gemini:gemini-2.5-flash`）及兼容接口 SenseVoiceSmall。
+#### 首选推荐：豆包语音 Seed-ASR 2.0（`doubao:volc.seedasr.sauc.duration`）获取 Key 流程
+1. 打开 **火山引擎语音技术控制台**：https://console.volcengine.com/speech/app （手机号注册并完成个人实名认证）。
+2. 左侧菜单找到 **语音识别 → 豆包流式语音识别模型 2.0**（资源 ID：`volc.seedasr.sauc.duration`），点击 **开通服务 / 领取免费体验额度**。
+3. 创建应用后进入 **API Key 管理 / 访问凭证**，复制生成的 **API Key**。
+4. 回到 Freedive **设置 → 语音**：
+   - **语音识别预设** 选择 **`豆包语音 Seed-ASR 2.0`**；
+   - 将 API Key 粘贴到 **`DOUBAO_ASR_TOKEN`**；
+   - **`DOUBAO_ASR_APP_ID` 留空即可**（新版单 Key 自动走 `X-Api-Key`；仅旧版应用同时提供 App ID + Access Token 时才两项都填）；
+   - 点击 **保存**。
 
-#### 离线语音输入与输出（适合有 NVIDIA 独显的用户）
-- **离线语音输出 (TTS)**：默认使用 **Windows 系统离线语音 (SAPI5)**，无需任何 API Key；可在 **设置 → 语音** 自由切换本机已安装的任意系统音色、调节语速并「试听」，亦可切换为 **OpenAI 兼容自然语音**（异常自动回退离线语音）。
-- **离线语音输入 (STT)**：在 **设置 → 语音** 选择本地模型预设后，**Freedive 内置本地推理引擎会自动下载并缓存权重**（**强烈建议配 NVIDIA 独显**；纯 CPU 电脑建议优先用上面的豆包云端识别）。手动下载或国内镜像加速（可设环境变量 `HF_ENDPOINT=https://hf-mirror.com`）：
+> 其他云端 STT 备选（同样需要独立配置对应厂商 Key）：Groq Whisper Turbo（`GROQ_API_KEY`）、OpenAI `gpt-4o-mini-transcribe`（`OPENAI_API_KEY`）、Gemini（`GEMINI_API_KEY`）及兼容接口 SenseVoiceSmall（需填 `STT 接口地址` + 对应 Key）。
+
+#### 离线语音输入（仅限不想配第 2 个 Key 且有 NVIDIA 独显的用户）
+在 **设置 → 语音** 选择本地模型预设后，内置引擎会自动下载并缓存权重（国内可设环境变量 `HF_ENDPOINT=https://hf-mirror.com` 加速）：
 
 | 离线语音模型 | 配置值 | 显存参考 | Hugging Face 官方源 | 国内镜像 (HF-Mirror) |
 | --- | --- | --- | --- | --- |
@@ -154,10 +175,26 @@
 | **Faster-Whisper large-v3-turbo** | `whisper:large-v3-turbo` | ~3.5 GB | https://huggingface.co/mobiuslabsgmbh/faster-whisper-large-v3-turbo | https://hf-mirror.com/mobiuslabsgmbh/faster-whisper-large-v3-turbo |
 | **Windows 系统离线识别** | `windows:zh-CN` | 0 (CPU) | 系统自带，无需下载 | 系统自带，无需下载 |
 
-### 3. 连接主大脑模型（Planner）
-- 打开 **设置 → 常规**，配置任意支持**视觉理解（多模态）**的大模型与 API Key（密钥通过 Windows DPAPI 本地加密保存），建议将 **思考强度 (`reasoning_effort`)** 保持为 `none` 以获得最快响应速度。
-- **作者实测主大脑说明**：本项目开发与 3 分 55 秒实机演示过程中，重点测试并作为主大脑使用的模型为 **`GPT-6.1 Terra`** 与 **`DeepSeek V4.1 Flash`**（`deepseek:deepseek-flash`），实测视觉定位快、连续操作稳定；实际体验很大程度取决于所选多模态视觉模型的能力与响应速度。
-- 支持 **DeepSeek**、**OpenAI**、**Gemini**、**Anthropic**、**OpenRouter**、**本机 ChatGPT 登录**及任意 OpenAI 兼容接口地址。
+### 第 4 步：语音播报 TTS（已默认升级好听音色，无需 Key）
+- 打开 **设置 → 语音 → 播报引擎**，默认即为 **微软神经自然语音 (Edge Neural · 免费免 Key)**，默认音色 **晓晓 · 温暖自然女声**（`zh-CN-XiaoxiaoNeural`），可一键切换 **晓伊 / 云希 / 云健 / 云扬 / 曉臻 / Aria / Guy** 并点 **试听** 预览效果；断网时自动回退 Windows 本地 SAPI5。
+- 如需更高自定义度，也可切换为 **OpenAI 兼容自然语音**（复用或单独填 `OPENAI_API_KEY` 与 Base URL）。
+
+### 第 5 步：切换到 Drive 模式并开始使用
+1. 在顶部悬浮条或 **设置 → 常规** 勾选 **允许 Drive 模式** 并切到 **Drive**（**连按两下 `Esc`** 随时急停）。
+2. 先点 **试音** 确认麦克风和 STT 识别正常（推荐用物理麦克风，默认已开启回声消除）。
+3. **常用操作入口**：
+   - **按住 `F8` 或 `Ctrl+Space` 说话**，松开即执行；或开启悬浮条 **实时** 开关体验免按键全双工对话。
+   - **屏幕问答 & 标注**：「帮我看看屏幕上这道题怎么解」「把正方形面积标注在屏幕上」「在当前屏幕上画一个粉色的爱心」「在屏幕上画一颗五角星」「清除屏幕标注」。
+   - **一键办公/开发**：「打开计算器算 38*5」「打开记事本记一下……」「打开 B 站搜索……」「整理桌面文件夹……」「打开蓝牙设置」。
+   - **长程复合任务**：支持一句话拆解多个顺序任务并自动接续执行（只读问答可并行回答）。
+
+### 常见排错（新手必看）
+- **「语音没反应 / 一直听错」**：确认是否已配第 2 个 API（云端 STT 的 `DOUBAO_ASR_TOKEN`）；没有独显别硬跑本地 Whisper。
+- **「光回复不动鼠标」**：检查顶部模式是否还在 `Dry-run` 或 `Guide`，切到 `Drive` 才会真实操控电脑。
+- **「启动报错 / 连不上 Brain」**：查看 `%APPDATA%\Freedive\brain.log`，修改并保存设置会自动重试。
+- **「录屏里看不到悬浮框」**：默认开启防截屏保护（`WDA_EXCLUDEFROMCAPTURE`），以免模型截屏拍到自己；如需录制演示可设 `FREEDIVE_ALLOW_CAPTURE=1`。
+
+> 完整操作细节（剪映口述剪辑、画图引擎、自定义词汇纠偏、MCP 接入）见 [中文使用手册](README_WINDOWS.md)。
 - *进阶可选*：如需全离线本地视觉模型，亦兼容 [Ollama](https://ollama.com/download)（如 `ollama:qwen2.5vl:7b`）与 [LM Studio](https://lmstudio.ai/)；全盘文件检索可选配 [Everything](https://www.voidtools.com/downloads/)（也可直接用设置里内置的 Windows 资源管理器或本地目录检索）。
 
 ---

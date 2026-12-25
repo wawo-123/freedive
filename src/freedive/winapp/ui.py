@@ -45,7 +45,7 @@ from .journal import RunRecord
 from .overlay import exclude_from_capture
 from .i18n import effort_label, norm_lang, status_label, tr
 from .secrets import KEY_ENV_NAMES, AppSettings, load_secrets, save_secrets
-from .tts import OPENAI_TTS_VOICES, WindowsSpeaker, list_sapi_voices
+from .tts import DEFAULT_EDGE_VOICE, EDGE_TTS_VOICES, OPENAI_TTS_VOICES, WindowsSpeaker, list_sapi_voices
 from .vocab import TARGET_PRESETS, VocabEntry, load_vocab, save_vocab, upsert_entry
 
 DARK_QSS = """
@@ -413,9 +413,10 @@ class SettingsDialog(QDialog):
 
         # Voice output (TTS) engine, voice selector, speech rate & live preview
         self._tts_provider = QComboBox()
+        self._tts_provider.addItem(tr(self._lang, "tts_engine_edge"), "edge")
         self._tts_provider.addItem(tr(self._lang, "tts_engine_sapi5"), "sapi5")
         self._tts_provider.addItem(tr(self._lang, "tts_engine_openai"), "openai")
-        cur_tp = str(getattr(settings, "tts_provider", "sapi5") or "sapi5").strip().lower()
+        cur_tp = str(getattr(settings, "tts_provider", "edge") or "edge").strip().lower()
         tp_idx = self._tts_provider.findData(cur_tp)
         self._tts_provider.setCurrentIndex(tp_idx if tp_idx >= 0 else 0)
 
@@ -1067,7 +1068,17 @@ class SettingsDialog(QDialog):
     def _populate_tts_voices(self, provider: str, selected: str = "") -> None:
         self._tts_voice.blockSignals(True)
         self._tts_voice.clear()
-        if provider == "openai":
+        if provider == "edge":
+            for vid, label in EDGE_TTS_VOICES:
+                self._tts_voice.addItem(label, vid)
+            idx = self._tts_voice.findData(selected or DEFAULT_EDGE_VOICE)
+            if idx >= 0:
+                self._tts_voice.setCurrentIndex(idx)
+            elif selected and "microsoft " not in selected.casefold():
+                self._tts_voice.setCurrentText(selected)
+            else:
+                self._tts_voice.setCurrentIndex(0)
+        elif provider == "openai":
             for v in OPENAI_TTS_VOICES:
                 self._tts_voice.addItem(v, v)
             self._tts_voice.setCurrentText(selected or "alloy")
@@ -1085,12 +1096,12 @@ class SettingsDialog(QDialog):
         self._tts_voice.blockSignals(False)
 
     def _sync_tts_cloud_fields(self) -> None:
-        is_cloud = str(self._tts_provider.currentData() or "sapi5") == "openai"
+        is_cloud = str(self._tts_provider.currentData() or "edge") == "openai"
         self._tts_model.setEnabled(is_cloud)
         self._tts_base_url.setEnabled(is_cloud)
 
     def _on_tts_provider_changed(self) -> None:
-        provider = str(self._tts_provider.currentData() or "sapi5")
+        provider = str(self._tts_provider.currentData() or "edge")
         self._populate_tts_voices(provider, "")
         self._sync_tts_cloud_fields()
 
@@ -1102,7 +1113,7 @@ class SettingsDialog(QDialog):
         return text
 
     def _preview_tts(self) -> None:
-        provider = str(self._tts_provider.currentData() or "sapi5")
+        provider = str(self._tts_provider.currentData() or "edge")
         voice = self._selected_tts_voice()
         rate = self._tts_rate.value()
         model = self._tts_model.text().strip() or "tts-1"

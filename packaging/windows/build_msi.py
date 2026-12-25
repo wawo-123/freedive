@@ -12,7 +12,7 @@ BUILD = ROOT / "build"
 PAYLOAD = BUILD / "payload"
 DIST = ROOT / "dist"
 WIX = BUILD / "wix"
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 UPGRADE = "D0EF76B4-511D-4F03-9B90-79D21AA3E5A8"
 NS = "http://schemas.microsoft.com/wix/2006/wi"
 
