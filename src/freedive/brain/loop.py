@@ -809,12 +809,19 @@ class Brain:
                                "OS input injection may be blocked silently. Do NOT retry blind clicks; use `say` to tell the user and stop with `done`.")
             except Exception:
                 pass
+        active_title = (table.window_title if table and table.window_title else "") or self.active_window_title()
+        is_paint_win = bool(re.search(r"画图|\bpaint\b", active_title, re.I))
+        is_color_task = bool(re.search(r"上个?色|涂色?|填色|填充|染成|\b(?:color|fill)\b", self.task, re.I))
         if (not game and not self.cfg.guide and not self.cfg.video_edit
-                and re.search(r"眼睛|眼珠|瞳孔|头发|嘴巴|衣服", self.task)
-                and re.search(r"上个?色|涂|填色|换成|改成|染成", self.task)):
-            prompt += ("\nFor a visible Paint canvas, edit only the named feature in place. "
-                       "Check the selected color and tool first. Use distinct positions for paired eyes. "
-                       "After coloring, inspect a fresh screenshot before repeating any click. "
+                and (
+                    (re.search(r"眼睛|眼珠|瞳孔|头发|嘴巴|衣服", self.task)
+                     and re.search(r"上个?色|涂|填色|换成|改成|染成", self.task))
+                    or (is_paint_win and is_color_task)
+                )):
+            prompt += ("\nFor a visible Paint canvas: use `press #N` to select the Fill bucket (`填充`) and a color swatch "
+                       "(e.g. `红色`, `黄色`, `靛蓝色`, `绿色`, `橙色`) — do NOT click the `颜色 1` indicator circle to pick a color. "
+                       "Use distinct positions for paired eyes or separate faces/regions, clicking once per region (never spam repeated clicks). "
+                       "After coloring, end the turn to inspect a fresh screenshot before repeating any click or writing `done`. "
                        "If the requested color is already present, finish without clicking.")
         if game:
             prompt += ("\nGameplay override: Output exactly ONE command line for the latest screenshot, then stop. "
@@ -871,6 +878,7 @@ class Brain:
         done_queued = False
         edit_sent = False
         non_draw_cmds = 0
+        recent_non_draw: list[str] = []
         turn_capped = False
 
         def handle(parsed: list, now: float, ls: float | None) -> None:
@@ -906,8 +914,20 @@ class Brain:
                         edit_sent = True
                 if (not self.cfg.dry_run and not self.cfg.guide
                         and p.verb not in ("stroke", "drag", "scroll", "done", "say", "note")):
+                    norm_line = " ".join(p.raw.strip().lower().split())
+                    recent_non_draw.append(norm_line)
                     non_draw_cmds += 1
-                    if non_draw_cmds > 14:
+                    if (len(recent_non_draw) >= 4
+                            and recent_non_draw[-2:] == recent_non_draw[-4:-2]
+                            and recent_non_draw[-1] != recent_non_draw[-2]):
+                        turn_capped = True
+                        self.feedback.append(
+                            "Stopped a repeating alternating command loop in this turn; "
+                            "inspect the fresh screenshot and try a #N element or different coordinates."
+                        )
+                        self._log("turn_loop_cap", turn=turn, queued=n_cmds, last=norm_line)
+                        break
+                    if non_draw_cmds > 10:
                         turn_capped = True
                         self.feedback.append("Per-turn action cap reached; inspect the fresh screenshot before acting again.")
                         self._log("turn_cap", turn=turn, queued=n_cmds)

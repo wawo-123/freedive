@@ -157,7 +157,7 @@ class WindowsUIASnapshot:
                                         if val_str and val_str != name:
                                             item["value"] = val_str
                                         wire_elements.append(item)
-                        if depth < 6:
+                        if depth < 8:
                             children = ctrl.GetChildren()
                             if children:
                                 truncated |= len(children) > 45
