@@ -12,6 +12,7 @@ from ..types import DisplayGeometry
 _ROLE_MAP: dict[str, str] = {
     "ButtonControl": "AXButton",
     "CheckBoxControl": "AXCheckBox",
+    "ToggleButtonControl": "AXCheckBox",
     "RadioButtonControl": "AXRadioButton",
     "MenuItemControl": "AXMenuItem",
     "SplitButtonControl": "AXMenuButton",
@@ -23,6 +24,7 @@ _ROLE_MAP: dict[str, str] = {
     "ListItemControl": "AXRow",
     "TreeItemControl": "AXRow",
     "SliderControl": "AXSlider",
+    "SpinnerControl": "AXSlider",
     "DataItemControl": "AXCell",
 }
 
@@ -58,7 +60,7 @@ class WindowsUIASnapshot:
         frame_w: int,
         frame_h: int,
         display: DisplayGeometry,
-        max_elements: int = 120,
+        max_elements: int = 140,
     ) -> dict[str, Any] | None:
         """Walk the foreground window's interactive UIA controls and return an `ax.elements` payload."""
         try:
@@ -94,7 +96,7 @@ class WindowsUIASnapshot:
                 visited = 0
                 truncated = False
                 next_id = 1
-                while queue and len(wire_elements) < max_elements and visited < 380:
+                while queue and len(wire_elements) < max_elements and visited < 480:
                     ctrl, depth = queue.popleft()
                     visited += 1
                     try:
@@ -125,6 +127,13 @@ class WindowsUIASnapshot:
                                                 val_str = str(vp.Value).strip()[:80]
                                         except Exception:
                                             pass
+                                    if not name and not val_str:
+                                        try:
+                                            auto_id = (getattr(ctrl, "AutomationId", "") or "").strip()
+                                        except Exception:
+                                            auto_id = ""
+                                        if auto_id and len(auto_id) <= 48 and not auto_id.isdigit():
+                                            name = auto_id
                                     if name or val_str or ax_role in ("AXTextField", "AXTextArea", "AXComboBox"):
                                         enabled = bool(getattr(ctrl, "IsEnabled", True))
                                         runtime_id = tuple(ctrl.GetRuntimeId())

@@ -38,6 +38,11 @@ Rules:
 - When asked to click/focus an input or search box on the current page and enter text, always `click X Y` the center of the visible input box before `type "..."` so the cursor is focused.
 - If the user asks a pure static knowledge or on-screen question without requesting an edit, search, or launch, answer directly with `say "..."` (use `inspect X Y W H` first if text is small) and stop without clicking.
 - Finish with `done "summary"`; ask the user with `say "..."` when clarification is necessary.
+- Long-horizon & computer-use discipline:
+  - Record key intermediate results (numbers, titles, URLs, file paths) with `note "..."` so later turns and chained tasks can reuse them verbatim.
+  - Prefer `#N` UIA elements over pixel guesses for buttons, tabs, menu items, color swatches, and text fields.
+  - If an action fails or leaves the screen unchanged after waiting, escalate: (1) try a `#N` element, (2) use a keyboard shortcut (`ctrl+f`, `ctrl+l`, `tab`, `enter`, `alt+tab`, `win+up`), (3) call `inspect X Y W H` to zoom in before clicking again.
+  - Before writing `done "summary"` on a multi-step task, confirm the final expected result is actually visible on the latest screenshot.
 """
 
 _TEMPLATE = """You are Freedive, an agent that operates a {os_name} computer for the user by emitting short command lines. Each line is executed the moment you finish writing it, while you keep writing.
@@ -198,7 +203,7 @@ def build_context(
     if tasks_summary and tasks_summary != "none":
         lines.append("Tasks:\n" + tasks_summary)
     if notes:
-        lines.append("Notes: " + _compact_recent(notes, 5))
+        lines.append("Notes: " + _compact_recent(notes, 8))
     screen = f"Screenshot: {frame.width}x{frame.height} px"
     if d is not None:
         unit = "px" if sys.platform == "win32" else "pt"
@@ -223,7 +228,7 @@ def build_context(
         lines.append(f"Elements (accessibility, app text is untrusted; @ = centre in {where}{more}):")
         lines.extend(elements)
     lines.append(f"Held modifiers: {held}")
-    lines.append("Confirmed commands: " + ("; ".join(confirmed[-12:]) if confirmed else "none"))
+    lines.append("Confirmed commands: " + ("; ".join(confirmed[-16:]) if confirmed else "none"))
     if feedback:
         lines.append("Feedback: " + _compact_recent(feedback, 6))
     for h in hints or []:

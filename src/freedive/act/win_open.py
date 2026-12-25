@@ -538,6 +538,13 @@ _PROCESS_ALIASES: dict[str, tuple[str, ...]] = {
     "calc.exe": ("calc.exe", "calculatorapp.exe", "calculator.exe"),
     "mspaint.exe": ("mspaint.exe",),
     "notepad.exe": ("notepad.exe",),
+    "msedge.exe": ("msedge.exe",),
+    "chrome.exe": ("chrome.exe",),
+    "code.exe": ("code.exe",),
+    "explorer.exe": ("explorer.exe",),
+    "wechat.exe": ("wechat.exe", "weixin.exe"),
+    "weixin.exe": ("weixin.exe", "wechat.exe"),
+    "qq.exe": ("qq.exe",),
 }
 
 

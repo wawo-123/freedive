@@ -6,6 +6,7 @@ import math
 import struct
 import time
 import uuid
+from collections import deque
 from contextlib import AsyncExitStack
 from dataclasses import asdict
 from io import BytesIO
@@ -24,6 +25,7 @@ from ..decide import Question, get_decider
 from ..providers import get_provider
 from ..providers.breaker import ProviderCircuitBreaker
 from ..tasks import TaskStore
+from ..tasks.orchestrator import format_chain_context, split_tasks
 from ..elements import ElementStore
 from ..types import Frame
 from .dispatch import DryRunOnly, SessionBrain, WireGate, WireSink, scripted
@@ -66,6 +68,10 @@ class Session:
         self.ring = FrameRing(cfg.ring_size)
         self.speech_screens = SpeechScreens()
         self.tasks = TaskStore()
+        self.task_queue: deque[tuple[int, str, str | None]] = deque()
+        self.parallel_jobs: dict[int, asyncio.Task] = {}
+        self.chain_results: list[tuple[str, str, str]] = []
+        self._parallel_sem = asyncio.Semaphore(3)
         self.mode = "dry-run"
         self.modes = {"dry-run"}
         self.consent = False
@@ -425,6 +431,10 @@ class Session:
                     self.start_instant(d["text"], intent, edit_id=token)
                 else:
                     await self.start(d["text"], view=view, context=task_context or None)
+            case "task.enqueue":
+                if self.guard_tripped():
+                    return
+                await self.enqueue(str(d.get("text", "")), mode=d.get("mode"))
             case "client.state":
                 held = d.get("held", [])
                 if not isinstance(held, list) or not all(isinstance(k, str) for k in held):
@@ -628,11 +638,125 @@ class Session:
         else:
             self.edit_history.clear()
 
+    async def _run_parallel_qa(self, t, mode=None, provider=None, decider=None):
+        """Run a read-only general Q&A subtask concurrently without touching mouse/keyboard."""
+        try:
+            async with self._parallel_sem:
+                cfg = self.cfg
+                model = get_provider(provider or cfg.provider, cfg)
+                from ..providers.base import Message
+                sys_msg = (
+                    "Answer the user's question concisely, accurately, and directly in the user's language. "
+                    "Do not output commands or claim desktop actions."
+                )
+                parts: list[str] = []
+                async for chunk in model.stream(
+                    [Message("system", sys_msg), Message("user", t.title)],
+                    images=(),
+                    max_tokens=min(400, cfg.max_tokens),
+                ):
+                    parts.append(chunk)
+                answer = "".join(parts).strip()
+                if answer:
+                    self.tasks.note(answer[:600], t.id)
+                    self.guide_history.append((t.title[:300], answer[:600]))
+                    del self.guide_history[:-GUIDE_HISTORY]
+                    self.chain_results.append((t.title, "done", answer[:240]))
+                    del self.chain_results[:-6]
+                    await self.emit("say", text=answer[:600], task_id=t.id, parallel=True)
+                self.tasks.done(t.id)
+        except asyncio.CancelledError:
+            self.stopped.add(t.id)
+            self.tasks.done(t.id)
+            raise
+        except Exception as exc:
+            self.stopped.add(t.id)
+            self.tasks.note(f"parallel error: {type(exc).__name__}", t.id)
+            self.tasks.done(t.id)
+            await self.emit("error", code="parallel", message=f"后台任务失败（{t.title[:40]}）: {str(exc)[:120]}")
+        finally:
+            self.parallel_jobs.pop(t.id, None)
+            await self.publish_tasks()
+
+    def _spawn_parallel(self, text: str, mode=None, provider=None, decider=None):
+        t = self.tasks.add(text, activate=False)
+        job = asyncio.create_task(self._run_parallel_qa(t, mode=mode, provider=provider, decider=decider))
+        self.parallel_jobs[t.id] = job
+        return t
+
+    async def _advance_queue(self):
+        """Auto-start the next queued GUI task once the current task finishes cleanly."""
+        if self.stopping or self.pending_paint or not self.task_queue:
+            return False
+        cur = asyncio.current_task()
+        if self.job and not self.job.done() and self.job is not cur:
+            return False
+        if self.job is cur:
+            self.job = None
+        next_id, next_text, next_mode = self.task_queue.popleft()
+        upcoming = [title for _, title, _ in self.task_queue]
+        chain_ctx = format_chain_context(self.chain_results, upcoming=upcoming)
+        await self.start(next_text, mode=next_mode, key=next_id, context=chain_ctx or None)
+        return True
+
+    async def enqueue(self, text: str, mode=None):
+        """Queue GUI subtasks behind the active task and launch read-only subtasks in parallel."""
+        text = (text or "").strip()
+        if not text:
+            return []
+        subtasks = split_tasks(text)
+        launched = []
+        busy = bool(self.job and not self.job.done())
+        for st in subtasks:
+            if st.lane == "parallel_qa" and not scripted(self.cfg.provider):
+                t = self._spawn_parallel(st.text, mode=mode)
+                launched.append(self.describe(t))
+            elif busy or self.task_queue:
+                t = self.tasks.add(st.text, activate=False)
+                self.task_queue.append((t.id, st.text, mode))
+                launched.append(self.describe(t))
+            else:
+                res = await self.start(st.text, mode=mode)
+                if res:
+                    launched.append(res)
+                busy = True
+        await self.publish_tasks()
+        return launched
+
     async def start(self, text, mode=None, provider=None, decider=None, key=None, *, editor=None, routine=None, view=None, context=None):
         self.idle()
         if not text.strip():
             raise ValueError("empty task")
         self.validate_mode(mode or self.mode)
+        # Decompose compound utterances into sequential GUI subtasks + concurrent read-only Q&A subtasks.
+        if (key is None and not editor and not routine and not context
+                and provider is None and not scripted(self.cfg.provider)):
+            subtasks = split_tasks(text)
+            if len(subtasks) > 1:
+                self.chain_results.clear()
+                gui_parts = [st for st in subtasks if st.lane == "gui"]
+                par_parts = [st for st in subtasks if st.lane == "parallel_qa"]
+                for pst in par_parts:
+                    self._spawn_parallel(pst.text, mode=mode, decider=decider)
+                if not gui_parts:
+                    await self.publish_tasks()
+                    await self.label("Listening")
+                    return None
+                first_gui = gui_parts[0]
+                for gst in gui_parts[1:]:
+                    qt = self.tasks.add(gst.text, activate=False)
+                    self.task_queue.append((qt.id, gst.text, mode))
+                upcoming = [title for _, title, _ in self.task_queue]
+                chain_ctx = format_chain_context([], upcoming=upcoming) if upcoming else None
+                if par_parts:
+                    await self.publish_tasks()
+                return await self.start(
+                    first_gui.text,
+                    mode=mode,
+                    decider=decider,
+                    view=view,
+                    context=chain_ctx,
+                )
         if not editor and not routine and (hint := instant.search_clarification(text)):
             await self.emit("error", code="search_clarify", message=hint)
             await self.label("Listening")
@@ -823,7 +947,14 @@ class Session:
             self.edit_history.clear()
         self.tasks.done(t.id)
         self.current = None
+        if t.id not in self.stopped:
+            summary = (self.tasks.notes(t.id, limit=1) or ["done"])[-1]
+            self.chain_results.append((t.title, "done", summary[:240]))
+            del self.chain_results[:-6]
         await self.publish_tasks()
+        if t.id not in self.stopped and not self.stopping and not self.pending_paint and self.task_queue:
+            await self._advance_queue()
+            return
         await self.label("Listening")
 
     # ------------------------------------------------------- instant commands
@@ -926,7 +1057,14 @@ class Session:
                 del self.edit_history[:-3]
         self.tasks.done(t.id)
         self.current = None
+        if t.id not in self.stopped:
+            summary = (self.tasks.notes(t.id, limit=1) or ["done"])[-1]
+            self.chain_results.append((t.title, "done", summary[:240]))
+            del self.chain_results[:-6]
         await self.publish_tasks()
+        if t.id not in self.stopped and not self.stopping and not self.pending_paint and self.task_queue:
+            await self._advance_queue()
+            return
         await self.label("Listening")
 
     # ------------------------------------------------------------- live mode
@@ -1024,6 +1162,17 @@ class Session:
         if self.live is not None:
             self.live.cancel_tools()
         self.fresh_after = self.clock.now()
+        while self.task_queue:
+            qid, _qtext, _qmode = self.task_queue.popleft()
+            self.stopped.add(qid)
+            self.tasks.done(qid)
+        pjobs = [j for j in self.parallel_jobs.values() if not j.done() and j != asyncio.current_task()]
+        for j in pjobs:
+            j.cancel()
+        if pjobs:
+            await asyncio.gather(*pjobs, return_exceptions=True)
+        self.parallel_jobs.clear()
+        self.chain_results.clear()
         for job in (self.transcription, self.job):
             if job and not job.done() and job != asyncio.current_task():
                 job.cancel()

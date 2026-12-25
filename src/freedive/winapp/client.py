@@ -1519,6 +1519,13 @@ class FreefallWindowsClient:
                     text, window, current, ended, px, py, **({"context": task_context} if task_context else {})):
                 return
             if self._busy:
+                from ..tasks.orchestrator import is_queue_intent
+                is_pure_qa = instant.question_mode(text) == "general_qa"
+                queue_follow = is_queue_intent(text) and not phrase.startswith(("算了", "改成", "改为", "不要", "别做", "重新", "换一下"))
+                if (is_pure_qa or queue_follow) and not filler_only(text) and not broadcast_issue(text):
+                    self.cb.on_log("plan", f"已加入后台/续跑队列：{text[:60]}")
+                    await self._emit("task.enqueue", text=text, mode=self.settings.mode)
+                    return
                 actionable_barge = bool(
                     not filler_only(text)
                     and not broadcast_issue(text)
@@ -2198,6 +2205,8 @@ class FreefallWindowsClient:
                     self._pending_paint = None
                 self._confirm_active = ""
                 self._task_id = task_id
+                self._busy = True
+                self.cb.on_working_changed(True)
                 self._utility_steps = None
                 if self._server_utilities and not instant.screen_annotation(title):
                     intent = instant.windows_utility(title) or instant.match(title)
