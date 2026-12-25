@@ -379,7 +379,7 @@ class LiveAgent:
             raise asyncio.CancelledError
         if f is None:
             return {"ok": True, "found": False, "target": target}
-        await self.s.emit("ink.draw", shape="circle", params={"x": f.x - 14, "y": f.y - 14, "w": 28, "h": 28}, color="#4285ff", ttl_ms=900)
+        await self.s.emit("ink.draw", shape="circle", params={"x": f.x, "y": f.y, "r": 14}, color="#4285ff", ttl_ms=900)
         return {"ok": True, "found": True, "ref": self._ref(f), "label": f.label, "via": f.via}
 
     async def _resolve_line(self, line: str) -> tuple[str | None, str | None]:

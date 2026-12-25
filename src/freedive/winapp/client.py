@@ -2293,12 +2293,31 @@ class FreefallWindowsClient:
                 self.cb.on_log("say", text)
                 self.cb.on_say(text)
         elif etype == "ink.draw":
-            self.cb.on_ink(
-                str(d.get("shape", "rect")),
-                dict(d.get("params") or {}),
-                str(d.get("color", "#4285ff")),
-                int(d.get("ttl_ms", 2500)),
-            )
+            shape = str(d.get("shape", "rect"))
+            color = str(d.get("color", "#4285ff"))
+            params = dict(d.get("params") or {})
+            ttl_ms = int(d.get("ttl_ms", 2500))
+            if shape == "clear":
+                self.cb.on_ink(shape, {}, color, 0)
+            elif color.lower() == "#4285ff" and os.environ.get("FREEDIVE_SHOW_INSPECT", "").strip().lower() not in ("1", "true", "yes"):
+                # Suppress passive debug inspect/find boxes on screen by default.
+                return
+            else:
+                if color.lower() == "#4285ff" and self._last_frame is not None and self._last_frame.display is not None:
+                    # Server emits inspect/find coords in frame pixels; map to physical screen pixels.
+                    if "x" in params and "y" in params:
+                        sx, sy = self._frame_to_screen(float(params["x"]), float(params["y"]))
+                        params["x"], params["y"] = sx, sy
+                        if "w" in params and "h" in params:
+                            sx2, sy2 = self._frame_to_screen(
+                                float(d["params"]["x"]) + float(d["params"]["w"]),
+                                float(d["params"]["y"]) + float(d["params"]["h"]),
+                            )
+                            params["w"], params["h"] = abs(sx2 - sx), abs(sy2 - sy)
+                        if "r" in params:
+                            sr, _ = self._frame_to_screen(float(d["params"]["x"]) + float(d["params"]["r"]), float(d["params"]["y"]))
+                            params["r"] = abs(sr - sx)
+                self.cb.on_ink(shape, params, color, ttl_ms)
         elif etype == "confirm.request":
             cid = str(d.get("confirm_id", ""))
             summary = str(d.get("summary", "Confirm action"))

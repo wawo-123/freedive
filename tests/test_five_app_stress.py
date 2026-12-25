@@ -98,3 +98,50 @@ def test_screen_overlay_heart_and_star_routing():
     assert isinstance(sc, Command) and sc.verb == "star"
     scaled = grid_to_frame(hc, 960, 540)
     assert 'label' in scaled.args and '"送给你"' in format_command(scaled)
+
+
+def test_passive_inspect_blue_box_suppressed_and_scaled(monkeypatch):
+    import asyncio
+    from freedive.types import DisplayGeometry, Frame
+    from freedive.winapp.client import ClientCallbacks, FreefallWindowsClient
+
+    seen = []
+    cb = ClientCallbacks(
+        on_connected=lambda *_: None,
+        on_disconnected=lambda *_: None,
+        on_label=lambda *_: None,
+        on_log=lambda *_: None,
+        on_say=lambda *_: None,
+        on_companion=lambda *_: None,
+        on_ink=lambda sh, p, col, ttl: seen.append((sh, p, col, ttl)),
+        on_confirm_request=lambda *_: None,
+        on_error=lambda *_: None,
+        on_working_changed=lambda *_: None,
+    )
+    c = FreefallWindowsClient(None, cb)  # type: ignore[arg-type]
+    c._last_frame = Frame(
+        jpeg=b"",
+        width=960,
+        height=540,
+        seq=1,
+        t=0.0,
+        display=DisplayGeometry(display_id=1, x=0.0, y=0.0, width_pt=1920.0, height_pt=1080.0, scale=1.0, is_main=True),
+    )
+
+    monkeypatch.delenv("FREEDIVE_SHOW_INSPECT", raising=False)
+    ev = {"type": "ink.draw", "data": {"shape": "rect", "params": {"x": 480, "y": 270, "w": 100, "h": 80}, "color": "#4285ff", "ttl_ms": 1200}}
+    asyncio.run(c._handle_event(ev))
+    assert seen == []
+
+    # clear still passes through
+    asyncio.run(c._handle_event({"type": "ink.draw", "data": {"shape": "clear", "params": {}, "color": "#4285ff", "ttl_ms": 0}}))
+    assert len(seen) == 1 and seen[0][0] == "clear"
+
+    # When explicitly enabled, frame coords (480,270,100,80) map to physical screen coords (~961,541,200,160)
+    monkeypatch.setenv("FREEDIVE_SHOW_INSPECT", "1")
+    seen.clear()
+    asyncio.run(c._handle_event(ev))
+    assert len(seen) == 1
+    _sh, p, _col, _ttl = seen[0]
+    assert 958 <= p["x"] <= 964 and 538 <= p["y"] <= 544
+    assert 196 <= p["w"] <= 204 and 156 <= p["h"] <= 164
