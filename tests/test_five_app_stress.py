@@ -186,3 +186,7 @@ def test_media_open_arrived_stops_after_opening_target_video():
     assert _media_open_arrived("点开这个小女孩冻得像冰人这个视频并全屏", home, video) is False
     # Unrelated title: must not stop early
     assert _media_open_arrived("点开这个小女孩冻得像冰冰人一样这个视频。", home, "另一个完全不相关的标题_bilibili") is False
+    # Ordinal video task with ASR typo ("电影集" vs "电影级"): stops once watch page opens off homepage
+    claude_vid = "【电影级Claude二创】克劳德的救赎【AI全民制作人|Anthropic】_哔哩哔哩_bilibili 和另外 12 个页面"
+    assert _media_open_arrived("播放第一个视频，电影集那个。", home, claude_vid) is True
+    assert _media_open_arrived("播放第一个视频并点赞。", home, claude_vid) is False

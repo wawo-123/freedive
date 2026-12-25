@@ -71,14 +71,31 @@ _OPEN_MEDIA_STOPWORDS = (
 )
 
 
+_SITE_HOME_TITLE_RE = re.compile(
+    r"干杯~|首页|热门视频|搜索结果|-搜索_|_搜索_|^哔哩哔哩\s*\(|^\(\d+\)\s*YouTube$|^YouTube$|^抖音-记录美好生活",
+    re.I,
+)
+_VIDEO_WATCH_TITLE_RE = re.compile(r"_哔哩哔哩_bilibili|\s-\s*YouTube$", re.I)
+_ORDINAL_VIDEO_TASK_RE = re.compile(r"(?:点开|打开|播放).{0,6}第?[一二三四五六七八九十\d]+[个条].{0,6}视频")
+
+
 def _media_open_arrived(task: str, start_title: str, cur_title: str) -> bool:
     """True when a pure click-to-open media task already navigated to a matching window/tab title."""
     t = (task or "").strip()
+    start = (start_title or "").strip()
     cur = (cur_title or "").strip()
-    if not t or not cur or cur == (start_title or "").strip():
+    if not t or not cur or cur == start:
         return False
     if not _OPEN_MEDIA_TASK_RE.search(t) or _OPEN_MEDIA_FOLLOWUP_RE.search(t):
         return False
+    # Case 1: Pure "播放/点开 第N个视频" navigated off a video site's home/search page into a watch page.
+    if (
+        _ORDINAL_VIDEO_TASK_RE.search(t)
+        and _VIDEO_WATCH_TITLE_RE.search(cur)
+        and (not start or _SITE_HOME_TITLE_RE.search(start))
+    ):
+        return True
+    # Case 2: Descriptive title match via Chinese bigrams (tolerates minor ASR slips).
     core = re.sub(r"[\s，。！？、,.!?：:；;\"'“”‘’()（）]+", "", t)
     for sw in _OPEN_MEDIA_STOPWORDS:
         core = core.replace(sw, "")
