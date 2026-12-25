@@ -112,11 +112,19 @@ class CompanionOverlay(QWidget):
         self._timer.start()
 
     def _ensure_shown(self) -> None:
-        if not self.isVisible():
+        was_hidden = not self.isVisible()
+        if was_hidden:
             self.show()
         if not self._affinity_applied:
             _exclude_from_capture(self)
             self._affinity_applied = True
+        if was_hidden and sys.platform == "win32":
+            try:
+                hwnd = int(self.winId())
+                # Re-assert HWND_TOPMOST (-1) without activating so overlay stays above maximized apps.
+                ctypes.windll.user32.SetWindowPos(hwnd, -1, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0040)
+            except Exception:
+                pass
 
     def move_companion(self, screen_x: float, screen_y: float, state: str, caption: str = "", ttl_s: float = 1.4) -> None:
         nx = (screen_x - self._origin_x) / self.devicePixelRatioF()

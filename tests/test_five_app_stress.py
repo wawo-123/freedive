@@ -71,12 +71,26 @@ def test_screen_label_annotation_and_ink_labels():
 def test_screen_overlay_heart_and_star_routing():
     from freedive import instant
     from freedive.commands import Command, GUIDE_VERBS, format_command, grid_to_frame, parse_line
+    from freedive.painter.shapes import instant_shape_plan
 
     assert instant.screen_annotation("在当前屏幕上直接画一个爱心。") == "heart"
     assert instant.screen_annotation("直接在当前的屏幕上画一个爱心。") == "heart"
+    assert instant.screen_annotation("在当前屏幕上画一个粉色的爱心。") == "heart"
+    assert instant.screen_annotation("就在当前这个反重力屏幕上画一个粉色的爱心。") == "heart"
     assert instant.screen_annotation("在屏幕上画一颗五角星") == "star"
     assert instant.screen_annotation("打开画图画一个爱心") == ""
     assert {"heart", "star"} <= GUIDE_VERBS
+
+    # Verify client guide allowlist accepts heart & star
+    client_src = (Path(__file__).resolve().parents[1] / "src" / "freedive" / "winapp" / "client.py").read_text(encoding="utf-8")
+    assert '"heart", "star"' in client_src
+
+    # Verify Paint deterministic shape preset covers English/Chinese pink heart
+    for subj in ("粉色的爱心", "粉红色的爱心", "pink heart", "a simple pink heart"):
+        plan = instant_shape_plan(subj)
+        assert plan is not None, subj
+        assert plan.strokes, subj
+        assert (236, 64, 122) in plan.palette, plan.palette
 
     hc = parse_line('heart 480 270 80 "送给你"', width=960, height=540)
     assert isinstance(hc, Command) and hc.verb == "heart" and hc.args["label"] == "送给你"

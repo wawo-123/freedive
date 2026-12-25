@@ -2506,7 +2506,7 @@ class FreefallWindowsClient:
             self.cb.on_companion(sx, sy, state_name, line)
 
         # Guide mode ink/point commands
-        if cmd.verb in ("point", "point_at", "circle", "arrow", "highlight", "clear"):
+        if cmd.verb in ("point", "point_at", "circle", "heart", "star", "arrow", "highlight", "clear"):
             self._handle_guide_command(cmd)
             self.cb.on_log("guide", line)
             return {"cmd_id": cmd_id, "ok": True}
