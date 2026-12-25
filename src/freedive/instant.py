@@ -126,7 +126,9 @@ _ZH_SHORTCUTS = {
     "粘贴": "control+v",
     "全选": "control+a", "切换窗口": "option+tab",
     "新建标签页": "control+t", "打开新标签页": "control+t",
+    "关闭当前标签页": "control+w", "关闭标签页": "control+w", "关掉标签页": "control+w", "关掉当前标签页": "control+w",
     "恢复标签页": "control+shift+t", "重新打开关闭的标签页": "control+shift+t",
+    "保存": "control+s", "保存文件": "control+s", "保存当前文件": "control+s", "保存一下": "control+s",
     "聚焦地址栏": "control+l", "刷新页面": "control+r", "刷新": "f5",
     "页内查找": "control+f", "上一页": "pageup", "下一页": "pagedown",
     "回到顶部": "control+home", "回到底部": "control+end",
@@ -136,7 +138,8 @@ _ZH_SHORTCUTS = {
     "打开操作中心": "win+a", "打开快捷设置": "win+a", "打开通知中心": "win+n",
     "左分屏": "win+left", "分屏到左边": "win+left", "窗口靠左": "win+left",
     "右分屏": "win+right", "分屏到右边": "win+right", "窗口靠右": "win+right",
-    "最大化窗口": "win+up", "最大化": "win+up", "最小化窗口": "win+down", "最小化": "win+down",
+    "最大化窗口": "win+up", "最大化当前窗口": "win+up", "最大化": "win+up",
+    "最小化窗口": "win+down", "最小化当前窗口": "win+down", "最小化": "win+down",
     "关闭窗口": "alt+f4", "关掉窗口": "alt+f4", "锁屏": "win+l", "锁定屏幕": "win+l",
 }
 _ZH_NAV_NAMES = {
@@ -1000,9 +1003,9 @@ def _match_zh(text: str) -> Intent | None:
     if s in ("缩小", "缩小一点"):
         mod = "control" if sys.platform == "win32" else "cmd"
         return Intent("press", keys=(mod, "-"))
-    if s in ("下一个标签页", "下个标签页", "切换下一个标签"):
+    if s in ("下一个标签页", "下个标签页", "切换下一个标签", "切换到下一个标签页", "切换到下个标签页"):
         return Intent("press", keys=("control", "tab"))
-    if s in ("上一个标签页", "上个标签页", "切换上一个标签"):
+    if s in ("上一个标签页", "上个标签页", "切换上一个标签", "切换到上一个标签页", "切换到上个标签页"):
         return Intent("press", keys=("control", "shift", "tab"))
     if s in ("点击", "单击", "点一下"):
         return Intent("click", button="left", count=1)

@@ -8,6 +8,14 @@ from .. import instant
 
 MAX_SUBTASKS = 6
 
+# Explicit desktop-action verbs: any clause containing one MUST stay on the GUI lane.
+_DESKTOP_ACTION_RE = re.compile(
+    r"打开|启动|开启|关闭|关掉|点击|单击|双击|输入|打字|搜索|画(?:一|个|只|条|幅|张)|"
+    r"保存|运行|新建|删除|复制|粘贴|切换|滚动|拖动|最小化|最大化|"
+    r"\b(?:open|launch|start|close|click|type|search|draw|paint|save|run|delete)\b",
+    re.I,
+)
+
 # Explicit connectors that introduce a separate task (not just a step inside one app).
 _EXPLICIT_SPLIT_RE = re.compile(
     r"(?:"
@@ -16,6 +24,7 @@ _EXPLICIT_SPLIT_RE = re.compile(
     r"再帮我|再给我|接着帮我|然后帮我|然后给我|最后帮我|做完.{0,8}(?:再|后|接着)|"
     r"完成后.{0,6}(?:再|接着)|干完.{0,6}(?:再|后|接着)|"
     r"弄完.{0,6}(?:再|后|接着))|"
+    r"\s*(?:和|并)\s*(?=(?:请|帮我|给我)?(?:问一下|查一下|搜一下|打开|启动|算一下|计算|记一下|写一下))|"
     r"(?:^|[，,。.\s])一边\s*|"
     r"[,;]?\s*\b(?:and\s+also|meanwhile|in\s+parallel|after\s+that|separately|also\s+(?:please\s+)?(?:open|check|search|ask|write|note|calculate))\b"
     r")",
@@ -77,6 +86,8 @@ def _clean_clause(raw: str) -> str:
 
 def classify_lane(clause: str) -> str:
     """Return 'parallel_qa' for read-only general Q&A, else 'gui'."""
+    if _DESKTOP_ACTION_RE.search(clause or ""):
+        return "gui"
     qa = instant.question_mode(clause)
     if qa == "general_qa":
         return "parallel_qa"

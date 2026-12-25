@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -425,6 +426,14 @@ def resolve_target(name: str) -> tuple[str, str] | None:
     compact = "".join(low.split())
 
     # 0. Web URLs, Windows ms-settings URIs, shell folders & common website aliases
+    m_exp = re.match(r"^explorer(?:\.exe)?\s+(.+)$", cleaned, re.I)
+    if m_exp:
+        arg = m_exp.group(1).strip().strip('"').strip("'")
+        if arg.lower().startswith(("shell:", "search-ms:")):
+            return ("uri", arg)
+        sub_folder = resolve_local_folder(arg)
+        if sub_folder:
+            return ("uri" if sub_folder.startswith("shell:") else "folder", sub_folder)
     if low.startswith(("http://", "https://", "ms-settings:", "shell:", "search-ms:")):
         return ("uri", cleaned)
     if low in WEBSITE_ALIASES:
@@ -541,6 +550,7 @@ _PROCESS_ALIASES: dict[str, tuple[str, ...]] = {
     "msedge.exe": ("msedge.exe",),
     "chrome.exe": ("chrome.exe",),
     "code.exe": ("code.exe",),
+    "code.cmd": ("code.exe",),
     "explorer.exe": ("explorer.exe",),
     "wechat.exe": ("wechat.exe", "weixin.exe"),
     "weixin.exe": ("weixin.exe", "wechat.exe"),
@@ -591,6 +601,11 @@ def _focus_existing_exe(exe_path: str) -> bool:
             if kernel32.QueryFullProcessImageNameW(hproc, 0, buf, ctypes.byref(size)):
                 pname = Path(buf.value).name.lower()
                 if pname in accepted:
+                    if pname == "explorer.exe":
+                        cbuf = ctypes.create_unicode_buffer(64)
+                        user32.GetClassNameW(hwnd, cbuf, 64)
+                        if cbuf.value not in ("CabinetWClass", "ExploreWClass"):
+                            return True
                     found_hwnd.append(int(hwnd))
                     return True
                 # UWP windows hosted by ApplicationFrameHost.exe (e.g., Windows 11 Calculator)
@@ -619,7 +634,13 @@ def _focus_existing_exe(exe_path: str) -> bool:
                     if kernel32.QueryFullProcessImageNameW(h_now, 0, buf_now, ctypes.byref(sz_now)):
                         pn_now = Path(buf_now.value).name.lower()
                         if pn_now in accepted:
-                            return True
+                            if pn_now == "explorer.exe":
+                                cb_now = ctypes.create_unicode_buffer(64)
+                                user32.GetClassNameW(fg_now, cb_now, 64)
+                                if cb_now.value in ("CabinetWClass", "ExploreWClass"):
+                                    return True
+                            else:
+                                return True
                         if pn_now == "applicationframehost.exe" and target_name == "calc.exe":
                             tb_now = ctypes.create_unicode_buffer(128)
                             user32.GetWindowTextW(fg_now, tb_now, 128)
@@ -707,7 +728,12 @@ def open_target(name: str, *, dry_run: bool = False) -> tuple[bool, str]:
             return True, f"Opened {target}"
         if _focus_existing_exe(target):
             return True, f"Focused existing {target}"
-        subprocess.Popen([target], close_fds=True)
+        launch_target = target
+        if Path(target).name.lower() == "code.cmd":
+            sibling = Path(target).parent.parent / "Code.exe"
+            if sibling.is_file():
+                launch_target = str(sibling)
+        subprocess.Popen([launch_target], close_fds=True)
         # Wait until the new window is visible. A process starting is not
         # proof the calculator is ready: typed keys could hit the old window.
         deadline = time.monotonic() + 2.8
