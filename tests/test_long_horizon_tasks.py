@@ -22,6 +22,14 @@ def test_single_app_workflow_stays_one_task():
     assert parts[0].text == text
 
 
+def test_noun_list_with_yiji_does_not_split():
+    text = "把这个待整理0217和20261114以及20261024文件夹都放到一个新建的文件夹里。"
+    parts = split_tasks(text)
+    assert len(parts) == 1
+    assert parts[0].lane == "gui"
+    assert parts[0].text == text
+
+
 def test_compound_utterance_splits_multiple_gui_tasks():
     parts = split_tasks("打开计算器算12*15，顺便打开记事本记下结果")
     assert len(parts) == 2

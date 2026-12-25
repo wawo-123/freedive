@@ -44,6 +44,7 @@ Rules:
   - Prefer `#N` UIA elements over pixel guesses for buttons, tabs, menu items, color swatches, and text fields.
   - If an action fails or leaves the screen unchanged after waiting, escalate: (1) try a `#N` element, (2) use a keyboard shortcut (`ctrl+f`, `ctrl+l`, `tab`, `enter`, `alt+tab`, `win+up`), (3) call `inspect X Y W H` to zoom in before clicking again.
   - Before writing `done "summary"` on a multi-step task, confirm the final expected result is actually visible on the latest screenshot.
+  - For organizing or moving multiple desktop files/folders into a folder (e.g. "把A、B、C放到新建文件夹"), do NOT loop clicking/right-clicking desktop icons; use `open "PowerShell"` to list exact names, create the target folder with `New-Item -ItemType Directory -Force`, and move items with `Move-Item` (handling slight Chinese homophone typos in folder names when unambiguous, e.g. `待整理` vs `代整理`).
 """
 
 _TEMPLATE = """You are Freedive, an agent that operates a {os_name} computer for the user by emitting short command lines. Each line is executed the moment you finish writing it, while you keep writing.

@@ -16,11 +16,12 @@ _DESKTOP_ACTION_RE = re.compile(
     re.I,
 )
 
-# Explicit connectors that introduce a separate task (not just a step inside one app).
+# Explicit connectors that introduce a separate task (not just a step inside one app or noun list).
 _EXPLICIT_SPLIT_RE = re.compile(
     r"(?:"
     r"[;；]|"
-    r"[，,、。]?\s*(?:顺便|另外|同时|以及|还有就是|还有(?=(?:帮我|给我|请|打开|启动|去|查|搜|问|写|记|算))|"
+    r"[，,、。]?\s*(?:顺便|另外|同时|以及(?=(?:帮我|给我|请|打开|启动|去|查|搜|问|写|记|算))|"
+    r"还有就是|还有(?=(?:帮我|给我|请|打开|启动|去|查|搜|问|写|记|算))|"
     r"再帮我|再给我|接着帮我|然后帮我|然后给我|最后帮我|做完.{0,8}(?:再|后|接着)|"
     r"完成后.{0,6}(?:再|接着)|干完.{0,6}(?:再|后|接着)|"
     r"弄完.{0,6}(?:再|后|接着))|"
@@ -165,21 +166,26 @@ def split_tasks(text: str) -> list[SubTask]:
     if len(cleaned) <= 1:
         return [SubTask(raw, classify_lane(raw), 0, False)]
 
-    # 4. Merge back clauses that are merely continuations of the previous task
+    # 4. Merge back clauses that are merely continuations or broken noun lists of the previous task
     merged: list[str] = []
     for i, clause in enumerate(cleaned):
         if i == 0:
             merged.append(clause)
             continue
         prev = merged[-1]
-        if _looks_independent(clause):
+        # Never split a `把 A 和 B ... 放到/移到/删除` noun list into headless fragments.
+        prev_is_incomplete_ba = bool(
+            re.search(r"把[^，,；;。]*$", prev) and not _DESKTOP_ACTION_RE.search(prev)
+        )
+        if prev_is_incomplete_ba or not (_looks_independent(clause) or _DESKTOP_ACTION_RE.search(clause)):
+            merged[-1] = f"{prev}，{clause}"
+        elif _looks_independent(clause):
             merged.append(clause)
         elif _CONTINUATION_RE.search(clause):
             merged[-1] = f"{prev}，{clause}"
         elif len(clause) <= 3:
             merged[-1] = f"{prev}，{clause}"
         else:
-            # Explicit separator (e.g. ； / 顺便 / 另外 / 同时) already implies a distinct clause
             merged.append(clause)
 
     merged = merged[:MAX_SUBTASKS]
