@@ -32,6 +32,13 @@ def test_explorer_shell_uri_resolves():
     assert resolve_target("explorer shell:Desktop") == ("uri", "shell:Desktop")
 
 
+def test_windows_terminal_process_aliases():
+    from freedive.act.win_open import _PROCESS_ALIASES
+    assert "windowsterminal.exe" in _PROCESS_ALIASES["powershell.exe"]
+    assert "windowsterminal.exe" in _PROCESS_ALIASES["cmd.exe"]
+    assert "windowsterminal.exe" in _PROCESS_ALIASES["wt.exe"]
+
+
 def test_parallel_lane_never_captures_desktop_action():
     assert classify_lane("同时帮我打开终端和问一下asyncio.gather怎么用") == "gui"
     parts = split_tasks("同时帮我打开终端和问一下asyncio.gather怎么用")
