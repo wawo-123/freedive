@@ -101,3 +101,18 @@ def test_active_window_title_fallback_in_context():
     result = asyncio.run(brain.run("给视频点赞"))
     assert result.status == "done"
     assert "Active window (untrusted title): 终于找到心心念念的正宗藏香猪了_哔哩哔哩_bilibili" in provider.calls[0]["messages"][1].content
+
+
+def test_notepad_return_does_not_allow_duplicate_line():
+    brain, provider, backend, _ = make([
+        'click 300 200\npress end\npress return\ntype "明天我还想吃鸡腿。"\nwait 300\n',
+        'press return\ntype "明天我还想吃鸡腿。"\ndone "ok"\n',
+    ], max_turns=4, early_done_threshold=None, verify_done=False, app_response_timeout_s=0.01)
+    brain.cfg.dry_run = False
+    brain.active_window_title = lambda: "*明天我要接着做其他画 - Notepad"
+    result = asyncio.run(brain.run("你再记一行，明天我还想吃鸡腿。"))
+    assert result.status == "done"
+    typed = [e.text for e in backend.posted if e.kind == "unicode"]
+    assert typed == ["明天我还想吃鸡腿。"]
+    assert any("skipped: duplicate type" in c for c in brain.confirmed)
+    assert "NEVER press `return` and re-type" in provider.calls[0]["messages"][0].content

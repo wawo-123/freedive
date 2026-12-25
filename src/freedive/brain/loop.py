@@ -45,6 +45,10 @@ _REOPEN_INTENT = re.compile(
     r"reopen|new\s+(?:tab|window)|open\s+.{0,8}(?:two|multiple|several)",
     re.I,
 )
+_EDITOR_WINDOW = re.compile(
+    r"记事本|notepad|microsoft word|wps|备忘录|vscode|visual studio code|cursor|pycharm|obsidian|typora|sublime",
+    re.I,
+)
 # Reuse a fresh UIA table immediately when scans are throttled; avoids a
 # fixed 0.12s wait on every planner turn when the last scan is still current.
 UIA_FAST_REUSE_S = 0.25
@@ -480,10 +484,16 @@ class Brain:
             if len(norm_typed) >= 2 and norm_typed == getattr(self, "_last_typed_text", None):
                 timing.dispatched_t = self.clock.now()
                 self.confirmed.append(f"{cmd.as_written} (skipped: duplicate type)")
-                self.feedback.append(
-                    "Skipped duplicate type of the exact same text that was already entered. "
-                    "Continue with the next key (e.g. press return) or write done."
-                )
+                if self._in_editor_window():
+                    self.feedback.append(
+                        "Skipped duplicate type of the exact same text that was already entered in this editor. "
+                        "Do NOT press return or type it again; write done immediately."
+                    )
+                else:
+                    self.feedback.append(
+                        "Skipped duplicate type of the exact same text that was already entered. "
+                        "Continue with the next key (e.g. press return) or write done."
+                    )
                 self._finish_timing(timing)
                 return
         # Assessment can await a decision while a new dialog appears. Check both
@@ -512,7 +522,11 @@ class Brain:
             elif cmd.verb in ("click", "double"):
                 cx, cy = cmd.args.get("x"), cmd.args.get("y")
                 if isinstance(cx, (int, float)) and isinstance(cy, (int, float)):
-                    if self._last_typed_text is not None and self._last_typed_click is not None:
+                    if (
+                        not self._in_editor_window()
+                        and self._last_typed_text is not None
+                        and self._last_typed_click is not None
+                    ):
                         if ((cx - self._last_typed_click[0]) ** 2 + (cy - self._last_typed_click[1]) ** 2) ** 0.5 > 40:
                             self._last_typed_text = None
                     self._last_click_pos = (float(cx), float(cy))
@@ -521,7 +535,10 @@ class Brain:
             elif cmd.verb == "press":
                 keys = {str(k).lower() for k in (cmd.args.get("keys") or ())}
                 has_mod = bool(keys & {"control", "ctrl", "cmd", "alt"})
-                if keys & {"return", "enter", "backspace", "delete", "escape"} or (has_mod and (keys & {"z", "x", "a", "l", "t", "n", "tab"})):
+                reset_keys = {"backspace", "delete", "escape"}
+                if not self._in_editor_window():
+                    reset_keys |= {"return", "enter"}
+                if keys & reset_keys or (has_mod and (keys & {"z", "x", "a", "l", "t", "n", "tab"})):
                     self._last_typed_text = None
                     self._last_typed_click = None
         timing.dispatched_t = res.posted_t if res.posted_t is not None else self.clock.now()
@@ -812,6 +829,11 @@ class Brain:
         active_title = (table.window_title if table and table.window_title else "") or self.active_window_title()
         is_paint_win = bool(re.search(r"画图|\bpaint\b", active_title, re.I))
         is_color_task = bool(re.search(r"上个?色|涂色?|填色|填充|染成|\b(?:color|fill)\b", self.task, re.I))
+        if (not game and not self.cfg.guide and not self.cfg.video_edit
+                and self._in_editor_window()):
+            prompt += ("\nEditor note rule: Once you have typed the requested text into Notepad/editor, "
+                       "write `done \"summary\"` immediately (even in the same turn). "
+                       "NEVER press `return` and re-type the same line on the next turn.")
         if (not game and not self.cfg.guide and not self.cfg.video_edit
                 and (
                     (re.search(r"眼睛|眼珠|瞳孔|头发|嘴巴|衣服", self.task)
@@ -1135,6 +1157,10 @@ class Brain:
     def active_window_title(self) -> str:
         """The latest active window title reported by the client, when available."""
         return ""
+
+    def _in_editor_window(self) -> bool:
+        title = (self.table.window_title if self.table and self.table.window_title else "") or self.active_window_title()
+        return bool(title and _EDITOR_WINDOW.search(title))
 
     def _app_check(self) -> str | None:
         """After `open "X"`: why the screen does not show X in front, or None.
