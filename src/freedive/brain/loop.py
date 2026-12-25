@@ -60,6 +60,38 @@ _EDITOR_WINDOW = re.compile(
 UIA_FAST_REUSE_S = 0.25
 
 
+_OPEN_MEDIA_TASK_RE = re.compile(r"(?:点开|打开|播放|打开看|看(?:一下|下)?).*(?:视频|影片|文章|帖子|专栏|直播)")
+_OPEN_MEDIA_FOLLOWUP_RE = re.compile(
+    r"点赞|点个赞|投币|收藏|评论|关注|转发|分享|全屏|暂停|关闭|关掉|快进|快退|倍速|静音|音量|截图|下载|复制|输入|发弹幕|弹幕|然后|之后|接着|再(?:\s*点|\s*把|\s*去|\s*给|\s*开|\s*搜|\s*调)|并(?:且|给|点|全|关)|[，,]\s*(?:给它|点赞|收藏|全屏|评论|关注)",
+    re.I,
+)
+_OPEN_MEDIA_STOPWORDS = (
+    "请你帮我", "帮我", "请你", "给我", "点开", "打开", "播放", "一下", "这个", "那个", "这条", "那条",
+    "一样", "视频", "影片", "文章", "帖子", "专栏", "直播", "页面", "网页", "里面", "里的", "的", "了", "吧", "啊",
+)
+
+
+def _media_open_arrived(task: str, start_title: str, cur_title: str) -> bool:
+    """True when a pure click-to-open media task already navigated to a matching window/tab title."""
+    t = (task or "").strip()
+    cur = (cur_title or "").strip()
+    if not t or not cur or cur == (start_title or "").strip():
+        return False
+    if not _OPEN_MEDIA_TASK_RE.search(t) or _OPEN_MEDIA_FOLLOWUP_RE.search(t):
+        return False
+    core = re.sub(r"[\s，。！？、,.!?：:；;\"'“”‘’()（）]+", "", t)
+    for sw in _OPEN_MEDIA_STOPWORDS:
+        core = core.replace(sw, "")
+    cjk = re.findall(r"[\u4e00-\u9fff]", core)
+    if len(cjk) < 3:
+        return False
+    bigrams = {cjk[i] + cjk[i + 1] for i in range(len(cjk) - 1)}
+    if not bigrams:
+        return False
+    matched = sum(1 for bg in bigrams if bg in cur)
+    return matched >= 2 and (matched / len(bigrams)) >= 0.35
+
+
 @dataclass
 class BrainConfig:
     max_turns: int = 0  # zero disables the turn cap
@@ -1280,6 +1312,7 @@ class Brain:
         self._last_action_t = None
         self._opened_targets.clear()
         self._opened_sites.clear()
+        start_window_title = (self.table.window_title if self.table and self.table.window_title else "") or self.active_window_title()
         self._turn_waited = False
         self._prev_turn_mutated = False
         self._prev_turn_waited = False
@@ -1483,6 +1516,12 @@ class Brain:
                     fresh_frame = await self.ring.wait_for(lambda f: f.t > after, fresh_timeout)
                     if self._playing_game() and not fresh_frame:
                         result.status, result.error = "unverified", "游戏操作后未收到新画面，已停止连续按键"
+                        break
+                    cur_title = (self.table.window_title if self.table and self.table.window_title else "") or self.active_window_title()
+                    if not self.cfg.video_edit and _media_open_arrived(task, start_window_title, cur_title):
+                        result.status = "done"
+                        result.summary = f"已打开目标页面：{cur_title[:80]}"
+                        self._log("media_open_arrived", turn=turn, title=cur_title[:120])
                         break
                     newest = fresh_frame or self.ring.newest()
                 else:

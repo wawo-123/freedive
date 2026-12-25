@@ -171,3 +171,18 @@ def test_self_ui_action_and_edge_tts_playback_fix():
     tts_src = (Path(__file__).resolve().parents[1] / "src" / "freedive" / "winapp" / "tts.py").read_text(encoding="utf-8")
     assert "SND_FILENAME | winsound.SND_ASYNC" in tts_src
     assert "SND_MEMORY | winsound.SND_ASYNC" not in tts_src
+
+
+def test_media_open_arrived_stops_after_opening_target_video():
+    from freedive.brain.loop import _media_open_arrived
+
+    home = "哔哩哔哩 (゜-゜)つロ 干杯~-bilibili - 个人 - Microsoft Edge"
+    video = "漫天飞雪,3岁拾荒小女孩冻得像冰人,嘴唇发紫浑身不停颤抖_哔哩哔哩_bilibili 和另外 9 个页面 - 个人 - Microsoft Edge"
+    assert _media_open_arrived("点开这个小女孩冻得像冰冰人一样这个视频。", home, video) is True
+    # Already on that title before task started: don't misfire without a title change
+    assert _media_open_arrived("点开这个小女孩冻得像冰冰人一样这个视频。", video, video) is False
+    # Follow-up action present: must keep running for like/fullscreen/comment
+    assert _media_open_arrived("打开b站，然后搜索阿程的小房车之旅，点开最新的视频，之后给它点赞", home, video) is False
+    assert _media_open_arrived("点开这个小女孩冻得像冰人这个视频并全屏", home, video) is False
+    # Unrelated title: must not stop early
+    assert _media_open_arrived("点开这个小女孩冻得像冰冰人一样这个视频。", home, "另一个完全不相关的标题_bilibili") is False
