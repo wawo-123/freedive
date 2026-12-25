@@ -1049,6 +1049,21 @@ def paint_in_paint_app(text: str) -> str:
     return ""
 
 
+def self_ui_action(text: str) -> str:
+    """Detect requests to open Freedive's own UI (hidden from capture via WDA_EXCLUDEFROMCAPTURE)."""
+    s = re.sub(r"[\s，。！？、,.!?]", "", (text or "").lower())
+    if not s or not re.search(r"(?:打开|展开|调出|显示|进入|切到|切换到|看下|看一下)", s):
+        return ""
+    if re.search(r"(?:windows|win|系统|蓝牙|wifi|网络|显示|声音|电源|edge|chrome|浏览器|记事本|画图)", s):
+        return ""
+    self_ref = re.search(r"(?:freedive|freedale|freefall|freeday|你自己|你的|自己|本助手|本软件|助手|飞跃)", s)
+    if self_ref and re.search(r"(?:设置|配置|选项|参数|setting)", s):
+        return "settings"
+    if re.search(r"(?:主面板|控制台|freedive面板|freedale面板|你的面板|自己的面板)", s):
+        return "panel"
+    return ""
+
+
 def screen_annotation(text: str) -> str:
     """Explicit on-screen guidance, separate from editing a drawing or dictating."""
     s = re.sub(r"[\s，。！？、,.!?]", "", text.lower())

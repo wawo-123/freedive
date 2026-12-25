@@ -156,3 +156,18 @@ def test_edge_tts_default_and_cleanup():
     assert DEFAULT_EDGE_VOICE in ids
     assert "zh-CN-YunxiNeural" in ids
     assert _clean_tts_text("**面积** = `16`  # ok") == "面积 = 16 ok"
+
+
+def test_self_ui_action_and_edge_tts_playback_fix():
+    from freedive import instant
+    assert instant.self_ui_action("请你帮我打开 FreeDale 的这个设置页面。") == "settings"
+    assert instant.self_ui_action("帮我打开你自己的设置页面。") == "settings"
+    assert instant.self_ui_action("打开 Freedive 设置") == "settings"
+    assert instant.self_ui_action("打开主面板") == "panel"
+    assert instant.self_ui_action("打开蓝牙设置") == ""
+    assert instant.self_ui_action("打开 Windows 设置") == ""
+    assert instant.self_ui_action("打开 Edge 设置") == ""
+
+    tts_src = (Path(__file__).resolve().parents[1] / "src" / "freedive" / "winapp" / "tts.py").read_text(encoding="utf-8")
+    assert "SND_FILENAME | winsound.SND_ASYNC" in tts_src
+    assert "SND_MEMORY | winsound.SND_ASYNC" not in tts_src

@@ -8,6 +8,7 @@ import queue
 import re
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import wave
@@ -120,6 +121,7 @@ class WindowsSpeaker:
         self._speaking = False
         self._gen = 0
         self._wave_until = 0.0
+        self._active_wav_path = ""
         self._thread = threading.Thread(target=self._run, name="freedive-tts", daemon=True)
         self._thread.start()
 
@@ -186,11 +188,17 @@ class WindowsSpeaker:
             self._gen += 1
             self._speaking = False
             self._wave_until = 0.0
+            old_path, self._active_wav_path = self._active_wav_path, ""
             if sys.platform == "win32":
                 try:
                     import winsound
                     winsound.PlaySound(None, winsound.SND_PURGE)
                 except Exception:
+                    pass
+            if old_path:
+                try:
+                    os.unlink(old_path)
+                except OSError:
                     pass
             if self._voice is not None:
                 try:
@@ -233,6 +241,40 @@ class WindowsSpeaker:
         except Exception:
             pass
 
+    def _play_wav_async(self, gen: int, wav: bytes) -> bool:
+        """Play WAV asynchronously via temp file because Windows CPython forbids SND_MEMORY | SND_ASYNC."""
+        if sys.platform != "win32" or not wav:
+            return False
+        tmp_path = ""
+        try:
+            fd, tmp_path = tempfile.mkstemp(prefix="freedive_tts_", suffix=".wav")
+            with os.fdopen(fd, "wb") as fh:
+                fh.write(wav)
+            with self._lock:
+                if self._stop_flag or gen != self._gen:
+                    try:
+                        os.unlink(tmp_path)
+                    except OSError:
+                        pass
+                    return True
+                old_path, self._active_wav_path = self._active_wav_path, tmp_path
+                self._wave_until = time.monotonic() + max(0.8, len(wav) / 48000.0)
+            import winsound
+            winsound.PlaySound(tmp_path, winsound.SND_FILENAME | winsound.SND_ASYNC)
+            if old_path and old_path != tmp_path:
+                try:
+                    os.unlink(old_path)
+                except OSError:
+                    pass
+            return True
+        except Exception:
+            if tmp_path:
+                try:
+                    os.unlink(tmp_path)
+                except OSError:
+                    pass
+            return False
+
     def _speak_edge(self, gen: int, text: str) -> bool:
         with self._lock:
             raw_voice = self.voice_name
@@ -260,15 +302,7 @@ class WindowsSpeaker:
             if not mp3:
                 return gen != self._gen or self._stop_flag
             wav = _mp3_to_wav_bytes(mp3)
-            with self._lock:
-                if self._stop_flag or gen != self._gen:
-                    return True  # Interrupted while synthesizing; drop stale audio.
-                self._wave_until = time.monotonic() + max(0.8, len(wav) / 48000.0)
-            if sys.platform == "win32":
-                import winsound
-                winsound.PlaySound(wav, winsound.SND_MEMORY | winsound.SND_ASYNC)
-                return True
-            return False
+            return self._play_wav_async(gen, wav)
         except Exception:
             return False
 
@@ -292,15 +326,7 @@ class WindowsSpeaker:
             )
             if resp.status_code >= 400 or not resp.content.startswith(b"RIFF"):
                 return False
-            with self._lock:
-                if self._stop_flag or gen != self._gen:
-                    return True  # Interrupted while synthesizing; do not play stale audio.
-                self._wave_until = time.monotonic() + max(0.8, len(resp.content) / 48000.0)
-            if sys.platform == "win32":
-                import winsound
-                winsound.PlaySound(resp.content, winsound.SND_MEMORY | winsound.SND_ASYNC)
-                return True
-            return False
+            return self._play_wav_async(gen, resp.content)
         except Exception:
             return False
 

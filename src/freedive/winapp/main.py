@@ -45,6 +45,7 @@ class _Bridge(QObject):
     user_input = Signal(str)
     barge_in = Signal()
     tts_barge_in = Signal()
+    open_ui = Signal(str)
 
 
 def main() -> None:
@@ -111,6 +112,7 @@ def main() -> None:
         on_paint_preview=bridge.paint_preview.emit,
         on_caption=bridge.caption.emit,
         on_filter_failure=bridge.filter_failure.emit,
+        on_open_ui=bridge.open_ui.emit,
     )
     client = FreefallWindowsClient(settings, cb)
     hooks = WindowsGlobalHooks(
@@ -395,6 +397,16 @@ def main() -> None:
     bridge.user_input.connect(lambda kind: do_stop(f"user_input:{kind}"))
     bridge.barge_in.connect(lambda: do_stop("voice_stop"))
     bridge.tts_barge_in.connect(speaker.stop)
+
+    def on_open_ui(kind: str) -> None:
+        if kind == "settings":
+            open_settings()
+        elif kind == "panel":
+            popover.showNormal()
+            popover.raise_()
+            popover.activateWindow()
+
+    bridge.open_ui.connect(on_open_ui)
 
     def start_recording(trial=False) -> None:
         if starting or not client.connected or client._ptt_active:

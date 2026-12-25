@@ -87,6 +87,7 @@ class ClientCallbacks:
     on_paint_preview: Callable[[str, bytes, bool], None] = lambda *_: None
     on_run_event: Callable[[dict], None] = lambda _: None
     on_filter_failure: Callable[[object], None] = lambda _: None
+    on_open_ui: Callable[[str], None] = lambda _: None
 
 
 @dataclass
@@ -391,6 +392,12 @@ class FreefallWindowsClient:
                     raw_text = expanded
         text, context = self._restore_request(raw_text)
         if not text:
+            return
+        if self_act := instant.self_ui_action(text):
+            msg = "已打开 Freedive 设置页面。" if self_act == "settings" else "已打开 Freedive 主面板。"
+            self.cb.on_open_ui(self_act)
+            self.cb.on_log("submitted", msg)
+            self.cb.on_say(msg)
             return
         annotation = instant.screen_annotation(text)
         task = None if annotation else parse_desktop_task(text)
@@ -1583,6 +1590,12 @@ class FreefallWindowsClient:
                             return
                 if task_context:
                     extra["task_context"] = task_context
+                if self_act := instant.self_ui_action(text):
+                    msg = "已打开 Freedive 设置页面。" if self_act == "settings" else "已打开 Freedive 主面板。"
+                    self.cb.on_open_ui(self_act)
+                    self.cb.on_log("submitted", msg)
+                    self.cb.on_say(msg)
+                    return
                 self._voice_started = ended
                 await self._emit("input.text.append", text=text, pointer={"x": px, "y": py},
                                  **extra)
