@@ -1023,7 +1023,7 @@ def resume_paint(text: str) -> bool:
         r"(?:(?:我)?(?:已经|已)?(?:把)?(?:那张图|这张图|图片|画作|图)?"
         r"(?:保存|存|保证|处理)(?:好|完)?(?:了|啦)?)?"
         r"(?:那你|你|请你|请|帮我)?(?:可以)?(?:接着继续|继续|接着)"
-        r"(?:画(?:图|画)?|绘画|画完|完成)?(?:刚才的(?:画|任务|绘画))?(?:吧|啊|呀|了)?",
+        r"(?:画(?:图|画)?|绘画|绘制|画完|完成)?(?:刚才的(?:画|任务|绘画))?(?:吧|啊|呀|了)?",
         phrase))
 
 
@@ -1066,7 +1066,7 @@ def screen_annotation(text: str) -> str:
         return "arrow"
     if re.search(r"圈出|圈起来|圈一下|画圈|圈住|用圆圈", s) and (widget or screen or '圈出' in s):
         return "circle"
-    if re.search(r"高亮|框出|框起来|框选|框住", s) and (widget or screen):
+    if re.search(r"高亮|框出|框起来|框选|框住", s) and (widget or screen or re.search(r"右上角|左上角|右下角|左下角", s)):
         return "highlight"
     if ((widget or screen) and re.search(r"指向|指一下|指出|标出|标注|标记|在哪|箭头|怎么点", s)) or re.search(r"该点哪|应该点哪|点哪里|哪里点", s):
         return "arrow"

@@ -595,6 +595,8 @@ class LineParser:
     prose: list[str] = field(default_factory=list)
     space: str = PIXELS
     elements: Any = None  # the element table shown to the model this turn
+    _pending_say: str | None = None
+    _pending_say_quote: str = ""
 
     def __post_init__(self) -> None:
         if self.space not in COORDINATE_SPACES:
@@ -613,11 +615,40 @@ class LineParser:
         return out
 
     def flush(self) -> list[Parsed]:
+        out: list[Parsed] = []
         line, self.buffer = self.buffer, ""
-        return self._line(line) if line.strip() else []
+        if line.strip():
+            out.extend(self._line(line))
+        if self._pending_say is not None:
+            pending, self._pending_say, self._pending_say_quote = self._pending_say, None, ""
+            p = parse_line(pending, width=self.width, height=self.height, index=self.count, elements=self.elements)
+            if p is not None:
+                self.count += 1
+                out.append(p)
+        return out
 
     def _line(self, line: str) -> list[Parsed]:
         stripped = line.strip()
+        if self._pending_say is not None:
+            self._pending_say += "\\n" + line.rstrip("\r")
+            candidate = self._pending_say
+            p_try = parse_line(candidate, width=self.width, height=self.height, index=self.count, elements=self.elements)
+            if isinstance(p_try, Command):
+                self._pending_say = None
+                self._pending_say_quote = ""
+                self.count += 1
+                return [p_try]
+            if len(candidate) > MAX_TYPE_CHARS:
+                self._pending_say = None
+                self._pending_say_quote = ""
+                self.count += 1
+                return [p_try] if p_try is not None else []
+            if stripped.endswith(self._pending_say_quote) and not stripped.endswith("\\" + self._pending_say_quote):
+                self._pending_say = None
+                self._pending_say_quote = ""
+                self.count += 1
+                return [p_try] if p_try is not None else []
+            return []
         if stripped.startswith("```"):
             self.in_fence = not self.in_fence
             rest = stripped.lstrip("`").strip()
@@ -632,6 +663,12 @@ class LineParser:
                 p = grid_to_frame(p, self.width, self.height)
         else:
             p = parse_line(line, width=self.width, height=self.height, index=self.count, elements=self.elements)
+        if isinstance(p, Rejected) and "unterminated" in p.reason:
+            m_say = re.match(r"^(?:[-*•]\s*|\d+[.)]\s*)?say\s+([\"'])", stripped, re.I)
+            if m_say:
+                self._pending_say = stripped
+                self._pending_say_quote = m_say.group(1)
+                return []
         if p is None:
             if stripped:
                 self.prose.append(stripped)

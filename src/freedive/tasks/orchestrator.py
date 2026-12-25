@@ -152,10 +152,10 @@ def split_tasks(text: str) -> list[SubTask]:
     parts = _EXPLICIT_SPLIT_RE.split(raw)
     cleaned = [_clean_clause(p) for p in parts if _clean_clause(p)]
 
-    # 3. Also check plain "打开X ...，再/然后打开Y ..." when no explicit connector matched
+    # 3. Also check plain "打开X ...，然后再/再/然后打开Y ..." when no explicit connector matched
     if len(cleaned) == 1:
         open_split = re.split(
-            r"[，,。]\s*(?:然后|接着|再|之后|并(?:且)?)?\s*(?=(?:请|帮我|给我)?(?:打开|启动|open\b))",
+            r"[，,。]\s*(?:(?:然后|接着|之后|并(?:且)?)(?:再)?|再)?\s*(?=(?:请|帮我|给我)?(?:打开|启动|open\b))",
             raw,
             flags=re.I,
         )

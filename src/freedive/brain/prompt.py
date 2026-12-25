@@ -38,7 +38,7 @@ Rules:
 - If the user asks for live/real-time information (weather, news, prices, search) or is on a search homepage (Google/Bing/Baidu), click the visible search box center first to focus the cursor, `type "query"`, and `press return` (or `open "https://www.google.com/search?q=..."` if no browser search box is visible).
 - When asked to click/focus an input or search box on the current page and enter text, always `click X Y` the center of the visible input box before `type "..."` so the cursor is focused.
 - If the user asks a pure static knowledge or on-screen question without requesting an edit, search, or launch, answer directly with `say "..."` (use `inspect X Y W H` first if text is small) and stop without clicking.
-- Finish with `done "summary"`; ask the user with `say "..."` when clarification is necessary.
+- Finish with `done "summary"`; ask the user with `say "..."` when clarification is necessary (keep `say "..."` on one line using `\n` for breaks, never raw newlines).
 - Long-horizon & computer-use discipline:
   - Record key intermediate results (numbers, titles, URLs, file paths) with `note "..."` so later turns and chained tasks can reuse them verbatim.
   - Prefer `#N` UIA elements over pixel guesses for buttons, tabs, menu items, color swatches, and text fields.
