@@ -736,9 +736,9 @@ class Session:
                 self.chain_results.clear()
                 gui_parts = [st for st in subtasks if st.lane == "gui"]
                 par_parts = [st for st in subtasks if st.lane == "parallel_qa"]
-                for pst in par_parts:
-                    self._spawn_parallel(pst.text, mode=mode, decider=decider)
                 if not gui_parts:
+                    for pst in par_parts:
+                        self._spawn_parallel(pst.text, mode=mode, decider=decider)
                     await self.publish_tasks()
                     await self.label("Listening")
                     return None
@@ -748,15 +748,18 @@ class Session:
                     self.task_queue.append((qt.id, gst.text, mode))
                 upcoming = [title for _, title, _ in self.task_queue]
                 chain_ctx = format_chain_context([], upcoming=upcoming) if upcoming else None
-                if par_parts:
-                    await self.publish_tasks()
-                return await self.start(
+                res = await self.start(
                     first_gui.text,
                     mode=mode,
                     decider=decider,
                     view=view,
                     context=chain_ctx,
                 )
+                for pst in par_parts:
+                    self._spawn_parallel(pst.text, mode=mode, decider=decider)
+                if par_parts:
+                    await self.publish_tasks()
+                return res
         if not editor and not routine and (hint := instant.search_clarification(text)):
             await self.emit("error", code="search_clarify", message=hint)
             await self.label("Listening")
