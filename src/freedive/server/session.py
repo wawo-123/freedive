@@ -849,12 +849,18 @@ class Session:
                 b.cfg.guide = True
                 b.pointer = None
                 b.executor.guide_only = True
+                if self.guide_history:
+                    b.hints.append("Earlier Q&A in this session (oldest first):\n" + "\n".join(
+                        f"- User asked: {q!r}; you answered: {a}" for q, a in self.guide_history[-GUIDE_HISTORY:]
+                    ))
                 b.hints.append(
                     f"Screen annotation requested: {annotation}. Use the latest screenshot. "
-                    "Show the requested shape first, then a short explanation in the user's language. "
-                    "For an arrow use arrow X1 Y1 X2 Y2 with the TIP at the target, or point #N for a matching UI element. "
-                    "Use circle X Y R for a circle, highlight X Y W H for a box. "
-                    "Never click or open Paint. If not visible, say so without guessing."
+                    "You CAN draw crisp text labels directly on the screen overlay using "
+                    "`point X Y \"text\"`, `arrow X1 Y1 X2 Y2 \"text\"`, `circle X Y R \"text\"`, or `highlight X Y W H \"text\"`! "
+                    "NEVER say you cannot write text on screen, and never open Notepad or Paint. "
+                    "Show the requested shape + exact value label first, then a short explanation in the user's language. "
+                    "For an arrow use arrow X1 Y1 X2 Y2 \"label\" with the TIP at the target. "
+                    "If not visible, say so without guessing."
                 )
             if isinstance(context, str) and context.strip():
                 self.fresh_after = self.clock.now()

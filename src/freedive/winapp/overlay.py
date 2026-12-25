@@ -42,6 +42,7 @@ class _InkItem:
     params: dict[str, Any]
     color: QColor
     expires_at: float
+    label: str = ""
 
 
 @dataclass
@@ -163,8 +164,10 @@ class CompanionOverlay(QWidget):
             return
         # Win32 capture reports physical pixels. QPainter draws in logical pixels.
         scale = self.devicePixelRatioF()
-        params = {k: float(v) / scale for k, v in params.items()
+        raw_params = params
+        params = {k: float(v) / scale for k, v in raw_params.items()
                   if k in {"x", "y", "x1", "y1", "x2", "y2", "r", "w", "h"} and isinstance(v, (float, int))}
+        label = str(raw_params.get("label", "") or "").strip()[:120]
         if shape == "pointer":
             x, y = params["x"], params["y"]
             dx = 92 if x < self.width() / 2 else -92
@@ -177,6 +180,7 @@ class CompanionOverlay(QWidget):
                 params=params,
                 color=QColor(color),
                 expires_at=time.monotonic() + max(0.3, ttl_ms / 1000.0),
+                label=label,
             )
         )
         self._ensure_shown()
@@ -248,6 +252,33 @@ class CompanionOverlay(QWidget):
                     painter.setBrush(QBrush(color))
                     painter.drawLine(QPointF(x1, y1), tip)
                     painter.drawPolygon(QPolygonF([tip, p1, p2]))
+            if it.label:
+                if it.shape == "circle":
+                    ax = float(p.get("x", 0)) - self._origin_x
+                    ay = float(p.get("y", 0)) - self._origin_y - float(p.get("r", 32)) - 22
+                elif it.shape == "rect":
+                    ax = float(p.get("x", 0)) - self._origin_x + 8
+                    ay = float(p.get("y", 0)) - self._origin_y - 20
+                else:
+                    ax = float(p.get("x1", 0)) - self._origin_x
+                    ay = float(p.get("y1", 0)) - self._origin_y - 20
+                font = QFont("Microsoft YaHei", 15, QFont.Weight.Bold)
+                painter.setFont(font)
+                fm = painter.fontMetrics()
+                tw = fm.horizontalAdvance(it.label)
+                th = fm.height()
+                bw, bh = tw + 26.0, th + 14.0
+                bx = max(12.0, min(self.width() - bw - 12.0, ax - bw / 2.0))
+                by = max(12.0, min(self.height() - bh - 12.0, ay - bh / 2.0))
+                bg = QColor(15, 23, 42, round(235 * alpha))
+                border = QColor(col)
+                border.setAlphaF(0.95 * alpha)
+                painter.setPen(QPen(border, 2.5))
+                painter.setBrush(QBrush(bg))
+                painter.drawRoundedRect(QRectF(bx, by, bw, bh), 10.0, 10.0)
+                txt_col = QColor(255, 255, 255, round(255 * alpha))
+                painter.setPen(txt_col)
+                painter.drawText(QRectF(bx, by, bw, bh), Qt.AlignmentFlag.AlignCenter, it.label)
 
         # 1b. Draw OpenSky-style expanding target ripples on active click/action targets
         for rp in self._ripples:

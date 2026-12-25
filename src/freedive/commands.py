@@ -277,7 +277,7 @@ def _element_line(verb: str, verb_raw: str, verb_word: str, rest: str, raw: str,
 
 
 def _ink_line(verb: str, verb_word: str, rest: str, raw: str, index: int, in_bounds) -> Parsed | None:
-    """`circle X Y R`, `arrow X1 Y1 X2 Y2`, `highlight X Y W H`, `clear`.
+    """`circle X Y R ["label"]`, `arrow X1 Y1 X2 Y2 ["label"]`, `highlight X Y W H ["label"]`, `clear`.
     A line that does not start with a number ("Circle the total") is prose."""
 
     def bad(reason: str) -> Rejected:
@@ -285,12 +285,25 @@ def _ink_line(verb: str, verb_word: str, rest: str, raw: str, index: int, in_bou
 
     if verb == "clear":
         return Command("clear", {}, raw, index) if not rest else None
-    tokens = [t for t in re.split(r"[\s,]+", rest) if t]
-    if not tokens or not re.match(_NUM, tokens[0]):
-        return None
     n = {"circle": 3, "arrow": 4, "highlight": 4}[verb]
-    v = _nums(tokens, n)
-    if v is None or len(tokens) != n:
+    m_nums = re.match(rf"^((?:{_NUM}[\s,]+){{{n - 1}}}{_NUM})(.*)$", rest.strip())
+    if not m_nums:
+        first = rest.strip().split()[:1]
+        if not first or not re.match(_NUM, first[0]):
+            return None
+        return bad({"circle": "circle needs X Y R", "arrow": "arrow needs X1 Y1 X2 Y2",
+                    "highlight": "highlight needs X Y W H"}[verb])
+    num_tokens = [t for t in re.split(r"[\s,]+", m_nums.group(1)) if t]
+    tail = m_nums.group(2).strip()
+    label = ""
+    if tail:
+        parsed_label = _label(tail)
+        if parsed_label is None:
+            return bad({"circle": 'circle needs X Y R ["label"]', "arrow": 'arrow needs X1 Y1 X2 Y2 ["label"]',
+                        "highlight": 'highlight needs X Y W H ["label"]'}[verb])
+        label = parsed_label
+    v = _nums(num_tokens, n)
+    if v is None:
         return bad({"circle": "circle needs X Y R", "arrow": "arrow needs X1 Y1 X2 Y2",
                     "highlight": "highlight needs X Y W H"}[verb])
     if verb == "circle":
@@ -298,18 +311,27 @@ def _ink_line(verb: str, verb_word: str, rest: str, raw: str, index: int, in_bou
             return bad(f"circle centre {v[0]},{v[1]} outside screenshot")
         if v[2] <= 0:
             return bad("circle needs a positive R")
-        return Command("circle", {"x": v[0], "y": v[1], "r": v[2]}, raw, index)
+        args = {"x": v[0], "y": v[1], "r": v[2]}
+        if label:
+            args["label"] = label
+        return Command("circle", args, raw, index)
     if verb == "arrow":
         if not (in_bounds(v[0], v[1]) and in_bounds(v[2], v[3])):
             return bad("arrow point outside screenshot")
         if (v[0], v[1]) == (v[2], v[3]):
             return bad("arrow needs two different points")
-        return Command("arrow", {"x1": v[0], "y1": v[1], "x2": v[2], "y2": v[3]}, raw, index)
+        args = {"x1": v[0], "y1": v[1], "x2": v[2], "y2": v[3]}
+        if label:
+            args["label"] = label
+        return Command("arrow", args, raw, index)
     if not in_bounds(v[0], v[1]):
         return bad(f"highlight corner {v[0]},{v[1]} outside screenshot")
     if v[2] <= 0 or v[3] <= 0:
         return bad("highlight needs positive W H")
-    return Command("highlight", {"x": v[0], "y": v[1], "w": v[2], "h": v[3]}, raw, index)
+    args = {"x": v[0], "y": v[1], "w": v[2], "h": v[3]}
+    if label:
+        args["label"] = label
+    return Command("highlight", args, raw, index)
 
 
 def parse_line(line: str, *, width: int | None = None, height: int | None = None, index: int = 0,

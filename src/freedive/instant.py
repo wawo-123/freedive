@@ -1056,8 +1056,10 @@ def screen_annotation(text: str) -> str:
         return "clear"
     if re.search(r"画图软件|画图里|画板|画布|绘图软件|在画图|打开画图|照片上|图片上|截图上|\bpaint\b", text, re.I) or re.match(r"(?:请)?(?:帮我)?(?:输入|写下|记下|打字|搜索|翻译|发送)", s):
         return ""
-    screen = re.search(r"屏幕|桌面|界面|网页|页面|窗口", s)
+    screen = re.search(r"屏幕|桌面|界面|网页|页面|窗口|图中|图上", s)
     widget = re.search(r"按钮|按键|图标|选项|菜单|开关|输入框|搜索框|工具栏|入口|位置|标签页", s)
+    if screen and re.search(r"(?:写|画|标|标注|标记|贴|显示)(?:直接)?(?:在|到)(?:这个|当前)?(?:屏幕|界面|页面|图)", s):
+        return "label"
     if screen and re.search(r"画(?:一?个)?(?:圆|圈)", s):
         return "circle"
     if screen and re.search(r"画(?:一?个)?(?:矩形|方框|框)", s):

@@ -3015,23 +3015,37 @@ class FreefallWindowsClient:
 
     def _handle_guide_command(self, cmd: Command) -> None:
         a = cmd.args
+        label = str(a.get("label", "") or "").strip()
+        ttl = 15000 if label else 8000
         if cmd.verb == "clear":
             self.cb.on_ink("clear", {}, "#4285ff", 0)
         elif cmd.verb == "point_at":
             sx, sy = self._frame_to_screen(float(a["x"]), float(a["y"]))
-            self.cb.on_ink("pointer", {"x": sx, "y": sy}, "#38bdf8", 8000)
+            payload: dict[str, Any] = {"x": sx, "y": sy}
+            if label:
+                payload["label"] = label
+            self.cb.on_ink("pointer", payload, "#38bdf8", ttl)
         elif cmd.verb == "circle":
             sx, sy = self._frame_to_screen(float(a["x"]), float(a["y"]))
             sx2, _ = self._frame_to_screen(float(a["x"]) + float(a["r"]), float(a["y"]))
-            self.cb.on_ink("circle", {"x": sx, "y": sy, "r": max(16.0, abs(sx2 - sx))}, "#38bdf8", 8000)
+            payload = {"x": sx, "y": sy, "r": max(16.0, abs(sx2 - sx))}
+            if label:
+                payload["label"] = label
+            self.cb.on_ink("circle", payload, "#38bdf8", ttl)
         elif cmd.verb == "arrow":
             sx1, sy1 = self._frame_to_screen(float(a["x1"]), float(a["y1"]))
             sx2, sy2 = self._frame_to_screen(float(a["x2"]), float(a["y2"]))
-            self.cb.on_ink("arrow", {"x1": sx1, "y1": sy1, "x2": sx2, "y2": sy2}, "#38bdf8", 8000)
+            payload = {"x1": sx1, "y1": sy1, "x2": sx2, "y2": sy2}
+            if label:
+                payload["label"] = label
+            self.cb.on_ink("arrow", payload, "#38bdf8", ttl)
         elif cmd.verb == "highlight":
             sx, sy = self._frame_to_screen(float(a["x"]), float(a["y"]))
             sx2, sy2 = self._frame_to_screen(float(a["x"]) + float(a["w"]), float(a["y"]) + float(a["h"]))
-            self.cb.on_ink("rect", {"x": sx, "y": sy, "w": abs(sx2 - sx), "h": abs(sy2 - sy)}, "#facc15", 8000)
+            payload = {"x": sx, "y": sy, "w": abs(sx2 - sx), "h": abs(sy2 - sy)}
+            if label:
+                payload["label"] = label
+            self.cb.on_ink("rect", payload, "#facc15", ttl)
 
     def _release_all_held(self) -> None:
         if self._backend is None:

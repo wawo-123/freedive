@@ -44,3 +44,25 @@ def test_screen_qa_geometry_and_nested_quotes():
     parsed = parse_line('say "核心思路：再用“扇形面积 − 三角形面积”求弓形面积。', width=960, height=540)
     assert isinstance(parsed, Command) and parsed.verb == "say"
     assert not parsed.args["text"].startswith('"')
+
+
+def test_screen_label_annotation_and_ink_labels():
+    from freedive import instant
+    from freedive.commands import Command, parse_line
+
+    for text in (
+        "你把它的面积标注在这个屏幕上。",
+        "我说的是，你把 A B C D 正方体的面积标注在屏幕上。",
+        "哎，我需要你，就是把这个值写在屏幕上。",
+        "我需要你把值直接画在屏幕上。",
+    ):
+        assert instant.screen_annotation(text) == "label", text
+    assert instant.screen_annotation("把答案写到记事本里") == ""
+    assert instant.screen_annotation("打开画图画一个圆") == ""
+
+    c = parse_line('circle 600 200 40 "面积 = 16"', width=960, height=540)
+    assert isinstance(c, Command) and c.args["label"] == "面积 = 16"
+    a = parse_line('arrow 520 180 650 260 "正方形 ABCD = 16"', width=960, height=540)
+    assert isinstance(a, Command) and a.args["label"] == "正方形 ABCD = 16"
+    h = parse_line('highlight 580 160 200 200 "面积 = 16"', width=960, height=540)
+    assert isinstance(h, Command) and h.args["label"] == "面积 = 16"
