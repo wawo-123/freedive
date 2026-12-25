@@ -158,6 +158,9 @@ def _unquote(text: str) -> str:
             out.append(ch)
             i += 1
         return "".join(out)
+    # Recover cleanly when nested inner quotes leave an outer opening quote unmatched.
+    if len(s) >= 3 and s[0] in "\"'" and s[-1] != s[0] and s.count(s[0]) >= 3:
+        return s[1:].strip()
     return s
 
 

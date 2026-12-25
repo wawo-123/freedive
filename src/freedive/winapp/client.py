@@ -2285,7 +2285,11 @@ class FreefallWindowsClient:
         elif etype == "say":
             text = str(d.get("text", "")).strip()
             if text:
-                self._spoken = text
+                if not self._spoken:
+                    self._spoken = text
+                elif text not in self._spoken:
+                    combined = self._spoken + "\n" + text
+                    self._spoken = combined[:1600]
                 self.cb.on_log("say", text)
                 self.cb.on_say(text)
         elif etype == "ink.draw":

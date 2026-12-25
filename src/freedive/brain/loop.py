@@ -1418,6 +1418,18 @@ class Brain:
                 result.status, result.summary = "stopped", self.killswitch.reason or "stopped"
                 break
             if self.cfg.guide and self._showed and (self._done_summary is not None or not self._inspected):
+                # If the model only emitted a marker/note on turn 1 without speaking an
+                # answer yet, give it one follow-up turn to actually explain in words.
+                if (
+                    self._done_summary is None
+                    and not self.said
+                    and turn == 1
+                    and re.search(r"讲解|解释|解题|怎么解|求|为什么|区别|是什么|explain|solve|why", self.task or "", re.I)
+                ):
+                    self.feedback.append(
+                        'You showed a marker without explaining. Now answer clearly in the user\'s language with say "...".'
+                    )
+                    continue
                 # Answered (or nothing more to look at): the user acts next.
                 # Nothing changed on screen, so there is nothing to verify.
                 # A turn whose lines were all refused gets another turn, with
