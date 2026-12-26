@@ -26,7 +26,7 @@
 
 ## 项目简介
 
-**Freedive** 是由 **@wawo-123** 基于 [walidboulanouar/freefall](https://github.com/walidboulanouar/freefall) 深度重构的 **Windows 原生桌面 AI 助手**（常被搜索为 **Freefall Windows 版** / **Skydive** / **OpenSky** 同类桌面语音智能体的 Windows 原生升级版）。相较于仅支持 macOS 的上游 Freefall，Freedive 针对 Windows 生产力场景进行了全链路工程重构，核心涵盖：**毫秒级本地直达路由（2–9 ms）**、**全双工语音交互（WASAPI 回采 + WebRTC 回声消除 + 即时打断 + 任务中 `run.steer` 纠偏）**、**本机应用动态热词直注 + 三层中文拼音模糊纠错**、**12 种语音识别预设与微软神经语音 Edge TTS（免费免 Key，自动回退 SAPI5）**、**通用 UIA 操控（`press #N` / `rclick #N` / `[selected]` / 弹窗菜单自动注入）**、**双帧 Before/After 画面对比与前缀缓存命中率统计**、**多窗口安全关闭 `close "App"`（`WM_CLOSE` + 桌面窗口感知 + 保护守卫）**、**只读屏幕问答（纯闲聊不画幽灵箭头）**、**多模式绘图引擎**、**连续任务断点续做**，以及 **本地文件检索与 40+ Windows 系统设置直达**，并提供独立封装的 Windows x64 MSI 安装包。
+**Freedive** 是由 **@wawo-123** 基于 [walidboulanouar/freefall](https://github.com/walidboulanouar/freefall) 深度重构的 **Windows 原生桌面 AI 助手**（常被搜索为 **Freefall Windows 版** / **Skydive** / **OpenSky** 同类桌面语音智能体的 Windows 原生升级版）。相较于以 macOS 为主的上游 Freefall（v0.3.0 起提供 Windows / Linux 预览版），Freedive 针对 Windows 生产力场景进行了深度原生重构，核心涵盖：**毫秒级本地直达路由（2–9 ms）**、**全双工语音交互（WASAPI 回采 + WebRTC 回声消除 + 即时打断 + 任务中 `run.steer` 纠偏）**、**本机应用动态热词直注 + 三层中文拼音模糊纠错**、**12 种语音识别预设与微软神经语音 Edge TTS（免费免 Key，自动回退 SAPI5）**、**通用 UIA 操控（`press #N` / `rclick #N` / `[selected]` / 弹窗菜单自动注入）**、**双帧 Before/After 画面对比与前缀缓存命中率统计**、**多窗口安全关闭 `close "App"`（`WM_CLOSE` + 桌面窗口感知 + 保护守卫）**、**只读屏幕问答（纯闲聊不画幽灵箭头）**、**多模式绘图引擎**、**连续任务断点续做**，以及 **本地文件检索与 40+ Windows 系统设置直达**，并提供独立封装的 Windows x64 MSI 安装包。
 
 | 语音监听 · 实时字幕与意图预览 | 执行完成 · 状态核对与回执 |
 | --- | --- |
@@ -88,7 +88,7 @@
 
 | 功能维度 | 上游 Freefall | Freedive for Windows |
 | --- | --- | --- |
-| **操作系统支持** | 仅支持 macOS | **原生 Windows 10/11 架构**（PySide6 + Win32 + UIA + WinRT OCR + DPAPI + 独立 MSI 安装包） |
+| **操作系统支持** | macOS 14+ 为主（v0.3.0 起提供 Windows / Linux 预览版） | **Windows 优先深度原生架构**（Windows 10/11，PySide6 + Win32 + UIA + WinRT OCR + DPAPI + 独立 MSI 安装包） |
 | **响应速度** | 大多数指令依赖视觉模型多轮推理（3–15 s） | **本地确定性直达（实测 2–9 ms）** + GPU 语音投机预解码（短句最快 **320 ms** 截断）+ 0.06 s 活跃帧节拍 |
 | **全双工语音** | 半双工（播报期静音，忙态丢弃新指令） | **全双工交互**：WASAPI 系统音频回采 + WebRTC AEC；播报期间持续监听、开口即时中断播报、任务中支持明确意图无缝插话接管，并过滤咳嗽/喷嚏/环境噪声 |
 | **语音输入 (STT)** | 单一识别路径 | **12 种本地与云端预设**：内置离线 **Faster-Whisper (`small`/`medium`/`large-v3-turbo`)**、**Qwen3-ASR (`0.6B`/`1.7B`)**、豆包 Seed-ASR 2.0、Groq、OpenAI、Gemini、SenseVoiceSmall、Windows 离线语音 |

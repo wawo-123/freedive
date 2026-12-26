@@ -26,7 +26,7 @@
 
 ## Overview
 
-**Freedive** is a native **Windows desktop AI agent** developed by **@wawo-123** — a full Windows 10/11 port and engineering upgrade of the macOS-only [walidboulanouar/freefall](https://github.com/walidboulanouar/freefall) (also sought as **Freefall for Windows** / **Skydive** / **OpenSky** desktop voice-agent alternative). It combines **2–9 ms deterministic local fast paths**, **full-duplex voice interaction (WASAPI loopback + WebRTC AEC + barge-in + mid-task `run.steer`)**, **dynamic installed-app ASR hotwords + 3-tier Mandarin phonetic repair**, **12 local/cloud speech recognition presets**, **Microsoft Edge Neural TTS with SAPI5 offline fallback**, **general UIA control (`press #N` / `rclick #N` / `[selected]` / auto popup injection)**, **Before/After 2-frame comparison + prefix-cache telemetry**, **multi-window `close "App"` (`WM_CLOSE`) with protected-window safety**, **read-only screen Q&A (no phantom pointers on pure chat)**, a **multi-mode Painting Studio**, **resumable multi-step execution**, **configurable local file search**, and **40+ direct Windows Settings shortcuts** in a standalone x64 MSI installer.
+**Freedive** is a native **Windows desktop AI agent** developed by **@wawo-123** — a full Windows 10/11 port and engineering upgrade of [walidboulanouar/freefall](https://github.com/walidboulanouar/freefall) (macOS-first, with Windows & Linux in preview since v0.3.0) (also sought as **Freefall for Windows** / **Skydive** / **OpenSky** desktop voice-agent alternative). It combines **2–9 ms deterministic local fast paths**, **full-duplex voice interaction (WASAPI loopback + WebRTC AEC + barge-in + mid-task `run.steer`)**, **dynamic installed-app ASR hotwords + 3-tier Mandarin phonetic repair**, **12 local/cloud speech recognition presets**, **Microsoft Edge Neural TTS with SAPI5 offline fallback**, **general UIA control (`press #N` / `rclick #N` / `[selected]` / auto popup injection)**, **Before/After 2-frame comparison + prefix-cache telemetry**, **multi-window `close "App"` (`WM_CLOSE`) with protected-window safety**, **read-only screen Q&A (no phantom pointers on pure chat)**, a **multi-mode Painting Studio**, **resumable multi-step execution**, **configurable local file search**, and **40+ direct Windows Settings shortcuts** in a standalone x64 MSI installer.
 
 | Live Captions & Intent Preview | Verified Execution Receipt |
 | --- | --- |
@@ -88,7 +88,7 @@
 
 | Capability | Upstream Freefall | Freedive for Windows |
 | --- | --- | --- |
-| **Platform** | macOS only | **Native Windows 10/11** (PySide6 + Win32 + UIA + WinRT OCR + DPAPI + standalone x64 MSI) |
+| **Platform** | macOS 14+ primary (Windows & Linux in preview since v0.3.0) | **Windows-first native architecture** (Windows 10/11, PySide6 + Win32 + UIA + WinRT OCR + DPAPI + standalone x64 MSI) |
 | **Latency** | Multi-turn VLM round trips for most tasks (3–15 s) | **Zero-LLM local fast paths (2–9 ms measured)** + warm GPU speculative decoding (**320 ms** short dictation) + 0.06 s active capture |
 | **Full-Duplex Voice** | Half-duplex (mutes mic during TTS; drops speech when busy) | **Full-duplex**: WASAPI loopback + WebRTC AEC; keeps mic open during TTS, instant speech barge-in, intent-gated preemption immune to sneezes/chatter |
 | **Speech Input (STT)** | Single STT pipeline | **12 presets**: built-in offline **Faster-Whisper** & **Qwen3-ASR (`0.6B`/`1.7B`)**, Doubao Seed-ASR 2.0, Groq, OpenAI, Gemini, SenseVoiceSmall, Windows offline speech |

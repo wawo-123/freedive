@@ -26,7 +26,7 @@
 
 ## Overview
 
-**Freedive** is a native **Windows desktop AI agent** developed by **@wawo-123**, re-engineered beyond the macOS-only upstream [walidboulanouar/freefall](https://github.com/walidboulanouar/freefall). It combines **2–9 ms deterministic local fast paths**, **full-duplex voice interaction (WASAPI loopback + WebRTC AEC + barge-in)**, **12 local/cloud speech recognition presets**, **switchable TTS engines and voices (Windows SAPI5 voices & OpenAI-compatible neural TTS)**, **real-time UIA + OCR desktop grounding with read-only on-screen Q&A**, **custom vocabulary/accent normalization**, a **multi-mode Painting Studio (freehand, local reference underlay, multi-round visual review & in-place recoloring)**, **resumable multi-step execution**, **configurable local file search**, and **40+ direct Windows Settings shortcuts** in a standalone x64 MSI installer.
+**Freedive** is a native **Windows desktop AI agent** developed by **@wawo-123**, re-engineered for Windows-first workflows beyond upstream [walidboulanouar/freefall](https://github.com/walidboulanouar/freefall) (macOS-first, with Windows & Linux in preview since v0.3.0). It combines **2–9 ms deterministic local fast paths**, **full-duplex voice interaction (WASAPI loopback + WebRTC AEC + barge-in)**, **12 local/cloud speech recognition presets**, **switchable TTS engines and voices (Windows SAPI5 voices & OpenAI-compatible neural TTS)**, **real-time UIA + OCR desktop grounding with read-only on-screen Q&A**, **custom vocabulary/accent normalization**, a **multi-mode Painting Studio (freehand, local reference underlay, multi-round visual review & in-place recoloring)**, **resumable multi-step execution**, **configurable local file search**, and **40+ direct Windows Settings shortcuts** in a standalone x64 MSI installer.
 
 | Live Captions & Intent Preview | Verified Execution Receipt |
 | --- | --- |
@@ -88,7 +88,7 @@
 
 | Capability | Upstream Freefall | Freedive for Windows |
 | --- | --- | --- |
-| **Platform** | macOS only | **Native Windows 10/11** (PySide6 + Win32 + UIA + WinRT OCR + DPAPI + standalone x64 MSI) |
+| **Platform** | macOS 14+ primary (Windows & Linux in preview since v0.3.0) | **Windows-first native architecture** (Windows 10/11, PySide6 + Win32 + UIA + WinRT OCR + DPAPI + standalone x64 MSI) |
 | **Latency** | Multi-turn VLM round trips for most tasks (3–15 s) | **Zero-LLM local fast paths (2–9 ms measured)** + warm GPU speculative decoding (**320 ms** short dictation) + 0.06 s active capture |
 | **Full-Duplex Voice** | Half-duplex (mutes mic during TTS; drops speech when busy) | **Full-duplex**: WASAPI loopback + WebRTC AEC; keeps mic open during TTS, instant speech barge-in, intent-gated preemption immune to sneezes/chatter |
 | **Speech Input (STT)** | Single STT pipeline | **12 presets**: built-in offline **Faster-Whisper** & **Qwen3-ASR (`0.6B`/`1.7B`)**, Doubao Seed-ASR 2.0, Groq, OpenAI, Gemini, SenseVoiceSmall, Windows offline speech |
