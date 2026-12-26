@@ -255,3 +255,20 @@ def test_incremental_paint_keeps_existing_canvas():
     assert right_req.region[0] >= 0.55
     left_req = parse_paint_request("direct:一个可爱的粉色小人，站在画板左侧空白处")
     assert left_req.region[2] <= 0.45
+
+
+def test_app_shortcut_beats_home_data_folder(tmp_path, monkeypatch):
+    from freedive.act import win_open
+    from freedive.winapp import app_index
+
+    fake_home = tmp_path / "home"
+    (fake_home / "Doubao").mkdir(parents=True)
+    lnk = tmp_path / "豆包.lnk"
+    lnk.write_bytes(b"")
+    idx = app_index.AppIndex(roots=[tmp_path])
+    idx.refresh()
+    monkeypatch.setattr(win_open.Path, "home", lambda: fake_home)
+    monkeypatch.setattr(app_index, "get_app_index", lambda: idx)
+    # Chinese name & English alias both resolve to the app shortcut, NEVER the ~/Doubao folder.
+    assert win_open.resolve_target("豆包") == ("shortcut", str(lnk))
+    assert win_open.resolve_target("Doubao") == ("shortcut", str(lnk))

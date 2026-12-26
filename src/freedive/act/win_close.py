@@ -41,6 +41,8 @@ _APP_ALIASES: dict[str, tuple[str, ...]] = {
     "进程管理器": ("taskmgr.exe", "任务管理器", "task manager"),
     "task manager": ("taskmgr.exe", "任务管理器", "task manager"),
     "taskmgr": ("taskmgr.exe", "任务管理器", "task manager"),
+    "豆包": ("doubao.exe", "豆包", "doubao"),
+    "doubao": ("doubao.exe", "豆包", "doubao"),
 }
 
 _PROTECTED_RE = re.compile(r"\b(antigravity|freedive|freefall)\b|反重力", re.I)

@@ -218,6 +218,8 @@ _APP_ALIASES: dict[str, list[str]] = {
     "vscode": ["code.cmd", "Code.exe"],
     "visual studio code": ["code.cmd", "Code.exe"],
     "code": ["code.cmd", "Code.exe"],
+    "豆包": ["Doubao.exe"],
+    "doubao": ["Doubao.exe"],
     "settings": ["ms-settings:"],
     "设置": ["ms-settings:"],
 }
@@ -276,7 +278,7 @@ def resolve_configured_browser() -> str | None:
     return str(p) if p.is_file() else None
 
 
-def resolve_local_folder(name: str) -> str | None:
+def resolve_local_folder(name: str, *, include_home_children: bool = True) -> str | None:
     """Resolve spoken Chinese/English folder names, drive letters, and nested paths."""
     import re
     cleaned = name.strip().strip('"').strip("'").rstrip("。！! ")
@@ -346,8 +348,15 @@ def resolve_local_folder(name: str) -> str | None:
             return str(expanded)
 
     # 8. Direct child folder inside Desktop / Downloads / Documents / Home
+    # (Skip `Home` when called before app aliases/shortcuts so app data dirs like
+    # `C:\Users\<me>\Doubao` never shadow `open "Doubao"`.)
     if len(cleaned) <= 80 and not any(ch in cleaned for ch in ("<", ">", "|", "*", "?")):
-        for base in (Path.home() / "Desktop", Path.home() / "Downloads", Path.home() / "Documents", Path.home()):
+        bases = (
+            (Path.home() / "Desktop", Path.home() / "Downloads", Path.home() / "Documents", Path.home())
+            if include_home_children
+            else (Path.home() / "Desktop", Path.home() / "Downloads", Path.home() / "Documents")
+        )
+        for base in bases:
             if not base.is_dir():
                 continue
             cand = base / cleaned
@@ -473,7 +482,9 @@ def resolve_target(name: str, *, _allow_phonetic: bool = True) -> tuple[str, str
         return ("folder" if expanded.is_dir() else "exe", str(expanded))
 
     # 2. Local folders, drives, shell locations, and Desktop/Downloads/Documents subfolders
-    folder = resolve_local_folder(cleaned)
+    # Defer bare `Path.home()/<name>` child directories until AFTER app aliases & shortcuts
+    # so app data folders (e.g. `~/Doubao`, `~/Obsidian`, `~/Cursor`) never shadow the app.
+    folder = resolve_local_folder(cleaned, include_home_children=False)
     if folder:
         return ("uri" if folder.startswith("shell:") else "folder", folder)
 
@@ -504,14 +515,33 @@ def resolve_target(name: str, *, _allow_phonetic: bool = True) -> tuple[str, str
     if sys.platform == "win32":
         try:
             from ..winapp.app_index import get_app_index
-            matched = get_app_index().resolve(cleaned)
-            # Only an installed name or an explicitly configured alias may
-            # launch. A similarity match is a suggestion for unresolved_hint.
-            if (matched is not None and not matched.ambiguous
-                    and matched.kind in ("exact", "alias")):
-                return ("shortcut", matched.target)
+            idx = get_app_index()
+            probe_names = [cleaned]
+            # Cross-language alias lookup via shared executable name in _APP_ALIASES
+            # (e.g. "Doubao" -> shares "doubao.exe" with "豆包" -> finds "豆包.lnk").
+            cand_low = {c.lower() for c in candidates if c.lower().endswith(".exe")}
+            if cand_low:
+                for ak, av in _APP_ALIASES.items():
+                    if ak != low and any(e.lower() in cand_low for e in av):
+                        probe_names.append(ak)
+            for probe in probe_names:
+                matched = idx.resolve(probe)
+                # Only an installed name or an explicitly configured alias may
+                # launch. A similarity match is a suggestion for unresolved_hint.
+                if (matched is not None and not matched.ambiguous
+                        and matched.kind in ("exact", "alias")):
+                    return ("shortcut", matched.target)
         except Exception:
             pass
+
+    # 4b. Only fall back to bare `Path.home()/<name>` child folders when no app/shortcut matched.
+    home_folder = Path.home() / cleaned
+    if (
+        len(cleaned) <= 80
+        and not any(ch in cleaned for ch in ("<", ">", "|", "*", "?", "\\", "/", ":"))
+        and home_folder.is_dir()
+    ):
+        return ("folder", str(home_folder))
 
     # 5. Strip trailing generic suffixes (e.g. "微信客户端", "任务管理器窗口") and retry once.
     if _allow_phonetic:
@@ -738,6 +768,92 @@ def _focus_existing_exe(exe_path: str) -> bool:
     return False
 
 
+def _focus_existing_window_by_name(name: str) -> bool:
+    """Focus an already-open non-browser desktop window matching `name` (by exe stem or title)."""
+    if sys.platform != "win32":
+        return False
+    import ctypes
+    from ctypes import wintypes
+
+    low = (name or "").strip().lower()
+    if not low or len(low) < 2:
+        return False
+    aliases = {low}
+    for exe in _APP_ALIASES.get(low, ()):
+        aliases.add(Path(exe).stem.lower())
+    user32 = ctypes.windll.user32
+    kernel32 = ctypes.windll.kernel32
+    try:
+        dwmapi = ctypes.windll.dwmapi
+    except (AttributeError, OSError):
+        dwmapi = None
+    skip_exes = {"msedge.exe", "chrome.exe", "firefox.exe", "brave.exe", "explorer.exe", "antigravity.exe"}
+    own_pid = os.getpid()
+    found: list[int] = []
+    WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    def _cb(hwnd, _lp):
+        if not user32.IsWindowVisible(hwnd) or user32.GetWindowTextLengthW(hwnd) == 0:
+            return True
+        if dwmapi is not None:
+            cloaked = wintypes.DWORD()
+            if dwmapi.DwmGetWindowAttribute(hwnd, 14, ctypes.byref(cloaked), ctypes.sizeof(cloaked)) == 0 and cloaked.value:
+                return True
+        pid = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        if not pid.value or int(pid.value) == own_pid:
+            return True
+        hp = kernel32.OpenProcess(0x1000, False, pid.value)
+        pname = ""
+        if hp:
+            try:
+                buf = ctypes.create_unicode_buffer(512)
+                sz = wintypes.DWORD(len(buf))
+                if kernel32.QueryFullProcessImageNameW(hp, 0, buf, ctypes.byref(sz)):
+                    pname = Path(buf.value).name.lower()
+            finally:
+                kernel32.CloseHandle(hp)
+        if pname in skip_exes and not any(a in pname for a in aliases):
+            return True
+        tbuf = ctypes.create_unicode_buffer(256)
+        user32.GetWindowTextW(hwnd, tbuf, 256)
+        title = tbuf.value.strip().lower()
+        stem = Path(pname).stem.lower() if pname else ""
+        if any(a == stem or (len(a) >= 2 and a in title) for a in aliases):
+            found.append(int(hwnd))
+        return True
+
+    user32.EnumWindows(WNDENUMPROC(_cb), 0)
+    if not found:
+        return False
+    found.sort(key=lambda h: bool(user32.IsIconic(h)))
+    for hwnd in found:
+        if user32.IsIconic(hwnd):
+            user32.ShowWindow(hwnd, 9)
+            time.sleep(0.08)
+        cur_tid = kernel32.GetCurrentThreadId()
+        fg = user32.GetForegroundWindow()
+        attached: list[int] = []
+        for h_ref in (fg, hwnd):
+            if not h_ref:
+                continue
+            tid = user32.GetWindowThreadProcessId(h_ref, None)
+            if tid and tid != cur_tid and tid not in attached:
+                if user32.AttachThreadInput(cur_tid, tid, True):
+                    attached.append(tid)
+        try:
+            user32.BringWindowToTop(hwnd)
+            user32.SetForegroundWindow(hwnd)
+            if user32.GetForegroundWindow() != hwnd and hasattr(user32, "SwitchToThisWindow"):
+                user32.SwitchToThisWindow(hwnd, True)
+        finally:
+            for tid in attached:
+                user32.AttachThreadInput(cur_tid, tid, False)
+        if user32.GetForegroundWindow() == hwnd:
+            return True
+    return False
+
+
 def open_target(name: str, *, dry_run: bool = False) -> tuple[bool, str]:
     """Open a Windows application or folder. Returns (ok, message)."""
     resolved = _take_prepared(name) or resolve_target(name)
@@ -764,7 +880,17 @@ def open_target(name: str, *, dry_run: bool = False) -> tuple[bool, str]:
         if kind == "folder":
             os.startfile(target)  # type: ignore[attr-defined]
             return True, f"Opened folder {target}"
-        if kind in ("shortcut", "uri"):
+        if kind == "shortcut":
+            if _focus_existing_window_by_name(name) or _focus_existing_window_by_name(Path(target).stem):
+                return True, f"Focused existing window for {name}"
+            os.startfile(target)  # type: ignore[attr-defined]
+            deadline = time.monotonic() + 2.5
+            while time.monotonic() < deadline:
+                time.sleep(0.08)
+                if _focus_existing_window_by_name(name) or _focus_existing_window_by_name(Path(target).stem):
+                    return True, f"Opened and focused {target}"
+            return True, f"Opened {target}"
+        if kind == "uri":
             os.startfile(target)  # type: ignore[attr-defined]
             return True, f"Opened {target}"
         if _focus_existing_exe(target):
