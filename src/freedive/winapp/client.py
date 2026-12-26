@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 import struct
 import threading
 import time
@@ -2611,6 +2612,10 @@ class FreefallWindowsClient:
                 self._opened_targets.add(key)
             if ok and site:
                 self._opened_sites.add(site)
+            if ok and not dry:
+                self._last_uia_t = 0.0
+                if self._capture_now is not None:
+                    self._capture_now.set()
             return {"cmd_id": cmd_id, "ok": ok, **({} if ok else {"error": msg})}
 
         if cmd.verb == "paint":
@@ -2695,8 +2700,6 @@ class FreefallWindowsClient:
     async def _execute_element_item(
         self, cmd_id: str, line: str, mode: str, el_info: dict[str, Any], *, bound=None
     ) -> dict[str, Any]:
-        import re
-
         generation = self._input_generation
         table_id = str(el_info.get("table", ""))
         el_n = int(el_info.get("n", 0))

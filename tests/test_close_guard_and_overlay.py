@@ -191,3 +191,18 @@ def test_close_command_grammar_and_protected_guard():
     res = asyncio.run(brain.run("关闭计算器和记事本。"))
     assert res.status == "done"
     assert any("blocked: close safety guard" in c for c in brain.confirmed)
+
+
+def test_taskmgr_aliases_and_client_re_import():
+    from freedive.act.win_open import resolve_target
+    from freedive.brain.loop import _close_targets_arrived
+    from freedive.winapp import client
+
+    assert hasattr(client, "re")
+    for alias in ("进程管理器", "进程管理", "任务管理器", "任务管理", "taskmgr", "process manager"):
+        res = resolve_target(alias)
+        assert res is not None and res[0] == "exe" and res[1].lower().endswith("taskmgr.exe"), alias
+    assert resolve_target("命令行") is not None
+    assert resolve_target("性能监视器") is not None
+    assert resolve_target("服务") is not None
+    assert _close_targets_arrived("关闭进程管理器", ["任务管理器", "Antigravity"], ["Antigravity"]) == ["taskmgr"]

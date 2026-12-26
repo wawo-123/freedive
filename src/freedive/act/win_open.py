@@ -141,6 +141,7 @@ _SYSTEM_TOOLS: dict[str, tuple[str, list[str]]] = {
     "磁盘管理": ("cmd", ["mmc.exe", "diskmgmt.msc"]),
     "disk management": ("cmd", ["mmc.exe", "diskmgmt.msc"]),
     "服务管理器": ("cmd", ["mmc.exe", "services.msc"]),
+    "服务": ("cmd", ["mmc.exe", "services.msc"]),
     "系统服务": ("cmd", ["mmc.exe", "services.msc"]),
     "事件查看器": ("cmd", ["mmc.exe", "eventvwr.msc"]),
     "注册表编辑器": ("cmd", ["regedit.exe"]),
@@ -178,8 +179,18 @@ _APP_ALIASES: dict[str, list[str]] = {
     "powershell": ["pwsh.exe", "powershell.exe"],
     "cmd": ["cmd.exe"],
     "command prompt": ["cmd.exe"],
+    "命令行": ["cmd.exe"],
+    "命令提示符": ["cmd.exe"],
     "task manager": ["taskmgr.exe"],
+    "taskmgr": ["taskmgr.exe"],
+    "taskmgr.exe": ["taskmgr.exe"],
     "任务管理器": ["taskmgr.exe"],
+    "任务管理": ["taskmgr.exe"],
+    "进程管理器": ["taskmgr.exe"],
+    "进程管理": ["taskmgr.exe"],
+    "process manager": ["taskmgr.exe"],
+    "性能监视器": ["perfmon.exe"],
+    "perfmon": ["perfmon.exe"],
     "control panel": ["control.exe"],
     "控制面板": ["control.exe"],
     "snipping tool": ["SnippingTool.exe"],
@@ -554,6 +565,7 @@ _PROCESS_ALIASES: dict[str, tuple[str, ...]] = {
     "chrome.exe": ("chrome.exe",),
     "code.exe": ("code.exe",),
     "code.cmd": ("code.exe",),
+    "taskmgr.exe": ("taskmgr.exe",),
     "explorer.exe": ("explorer.exe",),
     "wechat.exe": ("wechat.exe", "weixin.exe"),
     "weixin.exe": ("weixin.exe", "wechat.exe"),
@@ -736,7 +748,13 @@ def open_target(name: str, *, dry_run: bool = False) -> tuple[bool, str]:
             sibling = Path(target).parent.parent / "Code.exe"
             if sibling.is_file():
                 launch_target = str(sibling)
-        subprocess.Popen([launch_target], close_fds=True)
+        try:
+            subprocess.Popen([launch_target], close_fds=True)
+        except OSError as exc:
+            if getattr(exc, "winerror", None) == 740:
+                os.startfile(launch_target)  # type: ignore[attr-defined]
+            else:
+                raise
         # Wait until the new window is visible. A process starting is not
         # proof the calculator is ready: typed keys could hit the old window.
         deadline = time.monotonic() + 2.8

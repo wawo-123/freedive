@@ -37,6 +37,10 @@ _APP_ALIASES: dict[str, tuple[str, ...]] = {
     "powerpoint": ("powerpnt.exe", "powerpoint"),
     "vscode": ("code.exe", "visual studio code"),
     "visual studio code": ("code.exe", "visual studio code"),
+    "任务管理器": ("taskmgr.exe", "任务管理器", "task manager"),
+    "进程管理器": ("taskmgr.exe", "任务管理器", "task manager"),
+    "task manager": ("taskmgr.exe", "任务管理器", "task manager"),
+    "taskmgr": ("taskmgr.exe", "任务管理器", "task manager"),
 }
 
 _PROTECTED_RE = re.compile(r"\b(antigravity|freedive|freefall)\b|反重力", re.I)

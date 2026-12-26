@@ -95,6 +95,7 @@ _CLOSE_APP_TOKENS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("excel", ("excel",)),
     ("powerpoint", ("ppt", "powerpoint")),
     ("powershell", ("powershell", "终端", "terminal")),
+    ("taskmgr", ("任务管理器", "进程管理器", "task manager", "taskmgr")),
 )
 _PURE_CLOSE_RE = re.compile(r"关闭|关掉|关上|退出", re.I)
 _CLOSE_FOLLOWUP_RE = re.compile(r"打开|启动|新建(?!的)|搜索|输入|打字|画一|计算\d|算一下|点击|点赞|评论|复制|粘贴|然后再?打开", re.I)
