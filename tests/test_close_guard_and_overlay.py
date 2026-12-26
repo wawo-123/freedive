@@ -272,3 +272,20 @@ def test_app_shortcut_beats_home_data_folder(tmp_path, monkeypatch):
     # Chinese name & English alias both resolve to the app shortcut, NEVER the ~/Doubao folder.
     assert win_open.resolve_target("豆包") == ("shortcut", str(lnk))
     assert win_open.resolve_target("Doubao") == ("shortcut", str(lnk))
+
+
+def test_filler_scroll_and_skip_click_after_inspect():
+    from freedive import instant
+
+    assert instant.match("往下滑了。") is not None and instant.match("往下滑了。").kind == "scroll"
+    assert instant.match("咳咳 打开浏览器") is not None
+
+    brain, _p, backend, _ = make(
+        ['inspect 10 10 100 100\nclick 50 50\n', 'done "ok"\n'],
+        max_turns=2, early_done_threshold=None, verify_done=False, app_response_timeout_s=0.01,
+    )
+    brain.cfg.dry_run = False
+    res = asyncio.run(brain.run("点击目标"))
+    assert res.status == "done"
+    assert not any(e.kind in ("mouse_down", "click") for e in backend.posted)
+    assert any("skip" in c and "inspect zoom" in c for c in brain.confirmed)

@@ -581,6 +581,18 @@ class Brain:
         self._showed = True
         if cmd.verb == "inspect":
             self._inspected = True
+        elif self._inspected and not self.cfg.guide and cmd.verb in MUTATING:
+            # Never execute blind clicks/keys right after `inspect` before the model sees the zoom crop.
+            if assessment is not None:
+                assessment.cancel()
+            timing.dispatched_t = self.clock.now()
+            timing.extra["verdict"] = "skip_after_inspect"
+            self.confirmed.append(f"{cmd.as_written} (skipped: read inspect zoom next turn first)")
+            self.feedback.append(
+                f"Skipped {cmd.as_written}: stop the turn right after `inspect` and wait for the zoomed image next turn before clicking or typing."
+            )
+            self._finish_timing(timing)
+            return
         cmd = self._snap(cmd)
         if cmd.verb == "point":
             if assessment is not None:

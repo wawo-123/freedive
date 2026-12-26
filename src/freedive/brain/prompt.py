@@ -18,7 +18,7 @@ move X Y | click X Y [left|right|middle] [xN] | double X Y | drag X1 Y1 X2 Y2
 stroke X1 Y1 X2 Y2 [X3 Y3 ...]   (smooth multi-point drag for drawing)
 scroll X Y DX DY | type "text" | press KEY[+KEY] | hold KEY|mouse | release KEY|mouse | wait MS
 open "App or https://URL" | close "App" (ALWAYS use close "App" to close app windows cleanly by name — supports multiple windows of the same app and avoids guessing titlebar × coordinates or alt+tab!) | paint "subject" (ALWAYS use for drawing any shape or artwork in Windows Paint — never click Paint ribbon #N buttons or drag manual lines; when adding onto the EXISTING open canvas without creating a new one, prefix with `add:<region>:` e.g. `paint "add:右侧:粉色小人"`; otherwise use `direct:` or `reference:`; then wait)
-inspect X Y W H | say "brief reply" | note "memo" | done "summary"
+inspect X Y W H | say "brief reply" | note "memo" | done "summary"   (end turn right after inspect — never click/type after inspect in the same turn)
 Rules:
 - Act immediately: emit 1-6 confident commands (up to 14 strokes when drawing), then stop for a fresh frame.
 - If the screen still looks unchanged right after an action, check the elapsed time in context. While an app or page may still be loading, write `wait 300` (or `wait 500`) instead of repeating the click/open; retry a different approach only after the screen has had time to update.
