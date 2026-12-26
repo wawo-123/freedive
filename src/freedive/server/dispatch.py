@@ -300,8 +300,18 @@ class SessionBrain(Brain):
             self._done_summary = None
         elif verdict == "deny":
             self._done_summary = None
-            self.interrupt("command denied")
-            self.killswitch.trigger("command denied by safety gate")
+            deny_reason = str(timing.extra.get("reason") or "safety policy")
+            self._deny_count = getattr(self, "_deny_count", 0) + 1
+            if self._deny_count >= 2:
+                self.interrupt("command denied")
+                self.killswitch.trigger("command denied by safety gate")
+            else:
+                self.feedback.append(
+                    f"Command blocked by safety gate ({deny_reason}). Do NOT use shell kill/delete commands "
+                    "(taskkill, Stop-Process, rm, etc.); complete the task via GUI buttons (#N), alt+f4, "
+                    "or confirmation dialog buttons (e.g. 不保存 / Don't save) instead."
+                )
+                self.interrupt("command denied retry gui")
         elif error == "paint_waiting" and cmd.verb == "paint" and s.pending_paint:
             # No planner retries, UI clicks or later commands while Paint is asking to save.
             self._done_summary = None

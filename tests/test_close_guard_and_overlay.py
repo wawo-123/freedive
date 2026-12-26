@@ -150,3 +150,18 @@ def test_multi_app_close_not_capped_at_3_turns_and_allows_second_alt_f4():
     brain2.active_window_title = lambda: "Freefall-win - Antigravity"
     asyncio.run(brain2.run("关闭计算器和记事本。"))
     assert not any(e.kind == "key_down" and e.key == "f4" for e in backend2.posted)
+
+
+def test_split_tasks_multi_app_chains():
+    from freedive.tasks.orchestrator import split_tasks
+
+    parts = split_tasks("打开我的记事本和计算器，然后记事本上面记录测试A，然后计算器上计算一下1800加上3500啊。")
+    assert [p.text for p in parts] == [
+        "打开我的记事本和计算器",
+        "记事本上面记录测试A",
+        "计算器上计算一下1800加上3500啊",
+    ]
+    single = split_tasks("打开b站，然后搜索测试视频，点开最新的视频，之后给它点赞")
+    assert len(single) == 1
+    pair = split_tasks("打开计算器算12*15，顺便打开记事本记下结果")
+    assert len(pair) == 2 and pair[1].depends_on_prev is True
