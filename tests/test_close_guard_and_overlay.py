@@ -88,3 +88,18 @@ def test_overlay_does_not_show_unanchored_green_box():
         ov._timer.stop()
         ov.hide()
         ov.close()
+
+
+def test_close_browser_tabs_invalid_scope_and_patterns():
+    from freedive import instant
+    from freedive.winapp import utilities
+
+    assert instant.browser_tab_action("关闭其他标签页。") == "other"
+    assert instant.browser_tab_action("关闭右侧标签页") == "right"
+    assert instant.browser_tab_action("关闭左侧标签页") == "left"
+    ok, msg = utilities.close_browser_tabs("invalid")
+    assert ok is False
+    assert "不支持" in msg
+    assert "关闭其他标签页" in utilities._TAB_MENU_PATTERNS["other"]
+    assert "关闭下方标签页" in utilities._TAB_MENU_PATTERNS["right"]
+    assert "关闭上方标签页" in utilities._TAB_MENU_PATTERNS["left"]

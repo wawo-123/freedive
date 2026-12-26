@@ -406,7 +406,10 @@ class FreefallWindowsClient:
                 self.cb.on_say(msg)
                 return
             async def _run_tab_close(scope: str) -> None:
-                ok, msg = await asyncio.to_thread(utilities.close_browser_tabs, scope)
+                try:
+                    ok, msg = await asyncio.to_thread(utilities.close_browser_tabs, scope)
+                except Exception as exc:
+                    ok, msg = False, f"关闭标签页失败: {exc}"
                 self.cb.on_log("submitted" if ok else "error", msg)
                 self.cb.on_say(msg)
             asyncio.run_coroutine_threadsafe(_run_tab_close(tab_act), self._loop)
@@ -1614,7 +1617,10 @@ class FreefallWindowsClient:
                         self.cb.on_log("preview", msg)
                         self.cb.on_say(msg)
                         return
-                    ok, msg = await asyncio.to_thread(utilities.close_browser_tabs, tab_act)
+                    try:
+                        ok, msg = await asyncio.to_thread(utilities.close_browser_tabs, tab_act)
+                    except Exception as exc:
+                        ok, msg = False, f"关闭标签页失败: {exc}"
                     self.cb.on_log("submitted" if ok else "error", msg)
                     self.cb.on_say(msg)
                     return

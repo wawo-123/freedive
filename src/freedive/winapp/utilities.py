@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ctypes
+import ctypes.wintypes
 from dataclasses import dataclass
 import json
 import math
@@ -10,6 +11,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import time
 import urllib.parse
 
@@ -517,6 +519,227 @@ _TAB_MENU_PATTERNS: dict[str, tuple[str, ...]] = {
 _BROWSER_EXES = ("msedge.exe", "chrome.exe", "firefox.exe", "brave.exe")
 
 
+def _exe_name_for_pid(pid: int) -> str:
+    if not pid or sys.platform != "win32":
+        return ""
+    k32 = ctypes.windll.kernel32
+    PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+    h = k32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+    if not h:
+        return ""
+    try:
+        size = ctypes.wintypes.DWORD(512)
+        buf = ctypes.create_unicode_buffer(size.value)
+        if k32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)):
+            return os.path.basename(buf.value).lower()
+        return ""
+    finally:
+        k32.CloseHandle(h)
+
+
+def _find_browser_window() -> tuple[int, int] | None:
+    """Return (hwnd, pid) for the active or first visible browser window."""
+    u = ctypes.windll.user32
+    fg = u.GetForegroundWindow()
+    if fg and u.IsWindowVisible(fg):
+        pid = ctypes.wintypes.DWORD()
+        u.GetWindowThreadProcessId(fg, ctypes.byref(pid))
+        if _exe_name_for_pid(pid.value) in _BROWSER_EXES:
+            return int(fg), int(pid.value)
+
+    found: list[tuple[int, int]] = []
+    WNDENUMPROC = ctypes.WINFUNCTYPE(ctypes.wintypes.BOOL, ctypes.wintypes.HWND, ctypes.wintypes.LPARAM)
+
+    def _cb(h, _lp):
+        if not u.IsWindowVisible(h):
+            return True
+        if u.GetWindowTextLengthW(h) <= 0:
+            return True
+        r = ctypes.wintypes.RECT()
+        if not u.GetWindowRect(h, ctypes.byref(r)):
+            return True
+        if (r.right - r.left) < 200 or (r.bottom - r.top) < 150:
+            return True
+        pid = ctypes.wintypes.DWORD()
+        u.GetWindowThreadProcessId(h, ctypes.byref(pid))
+        if _exe_name_for_pid(pid.value) in _BROWSER_EXES:
+            found.append((int(h), int(pid.value)))
+        return True
+
+    u.EnumWindows(WNDENUMPROC(_cb), 0)
+    return found[0] if found else None
+
+
+def _collect_browser_tabs_fast(client, core, hwnd: int, max_depth: int = 16):
+    """Walk browser chrome with ControlViewWalker skipping DocumentControl/ButtonControl."""
+    el = client.ElementFromHandle(hwnd)
+    if not el:
+        return [], None
+    walker = client.ControlViewWalker
+    tabs: list[tuple[tuple[int, int, int, int], bool]] = []
+    selected: tuple[int, int, int, int] | None = None
+
+    def _walk(node, depth: int) -> None:
+        nonlocal selected
+        if depth > max_depth:
+            return
+        try:
+            ch = walker.GetFirstChildElement(node)
+        except Exception:
+            return
+        while ch:
+            try:
+                ct = ch.CurrentControlType
+                if ct in (50030, 50000):  # DocumentControl, ButtonControl
+                    ch = walker.GetNextSiblingElement(ch)
+                    continue
+                if ct == 50019:  # TabItemControl
+                    r = ch.CurrentBoundingRectangle
+                    if r.right > r.left and r.bottom > r.top:
+                        rect = (int(r.left), int(r.top), int(r.right), int(r.bottom))
+                        is_sel = False
+                        try:
+                            pat = ch.GetCurrentPattern(10010)  # UIA_SelectionItemPatternId
+                            if pat:
+                                is_sel = bool(
+                                    pat.QueryInterface(core.IUIAutomationSelectionItemPattern).CurrentIsSelected
+                                )
+                        except Exception:
+                            pass
+                        tabs.append((rect, is_sel))
+                        if is_sel and selected is None:
+                            selected = rect
+                else:
+                    _walk(ch, depth + 1)
+            except Exception:
+                pass
+            try:
+                ch = walker.GetNextSiblingElement(ch)
+            except Exception:
+                break
+
+    _walk(el, 0)
+    return tabs, selected
+
+
+def _find_tab_menu_item_fast(client, browser_hwnd: int, browser_pid: int, patterns: tuple[str, ...]):
+    """Locate matching MenuItem element in the open browser context menu without scanning web DOM."""
+    walker = client.ControlViewWalker
+
+    def _scan_node(node, depth: int, max_depth: int = 8):
+        if depth > max_depth:
+            return None
+        try:
+            ch = walker.GetFirstChildElement(node)
+        except Exception:
+            return None
+        while ch:
+            try:
+                ct = ch.CurrentControlType
+                if ct in (50030, 50038):  # DocumentControl, SeparatorControl
+                    ch = walker.GetNextSiblingElement(ch)
+                    continue
+                if ct == 50011:  # MenuItemControl
+                    nm = (ch.CurrentName or "").strip()
+                    if any(pat in nm for pat in patterns):
+                        return ch
+                else:
+                    hit = _scan_node(ch, depth + 1, max_depth)
+                    if hit is not None:
+                        return hit
+            except Exception:
+                pass
+            try:
+                ch = walker.GetNextSiblingElement(ch)
+            except Exception:
+                break
+        return None
+
+    # 1. Focused element's nearest Menu ancestor (fastest path).
+    try:
+        cur = client.GetFocusedElement()
+        for _ in range(5):
+            if not cur:
+                break
+            if cur.CurrentControlType == 50009:  # MenuControl
+                hit = _scan_node(cur, 0, 4)
+                if hit is not None:
+                    return hit
+                break
+            cur = walker.GetParentElement(cur)
+    except Exception:
+        pass
+
+    # 2. Popup windows owned by the same browser PID.
+    u = ctypes.windll.user32
+    popups: list[int] = []
+    WNDENUMPROC = ctypes.WINFUNCTYPE(ctypes.wintypes.BOOL, ctypes.wintypes.HWND, ctypes.wintypes.LPARAM)
+
+    def _cb(h, _lp):
+        if not u.IsWindowVisible(h) or int(h) == browser_hwnd:
+            return True
+        pid = ctypes.wintypes.DWORD()
+        u.GetWindowThreadProcessId(h, ctypes.byref(pid))
+        if int(pid.value) == browser_pid:
+            popups.append(int(h))
+        return True
+
+    u.EnumWindows(WNDENUMPROC(_cb), 0)
+    for ph in popups:
+        try:
+            pel = client.ElementFromHandle(ph)
+            if pel:
+                hit = _scan_node(pel, 0, 6)
+                if hit is not None:
+                    return hit
+        except Exception:
+            pass
+
+    # 3. Fallback: menu hosted inside browser_hwnd itself (skip Document).
+    try:
+        bel = client.ElementFromHandle(browser_hwnd)
+        if bel:
+            hit = _scan_node(bel, 0, 8)
+            if hit is not None:
+                return hit
+    except Exception:
+        pass
+    return None
+
+
+def _force_focus_hwnd(hwnd: int) -> bool:
+    if sys.platform != "win32" or not hwnd:
+        return False
+    u = ctypes.windll.user32
+    k32 = ctypes.windll.kernel32
+    if u.GetForegroundWindow() == hwnd and not u.IsIconic(hwnd):
+        return True
+    if u.IsIconic(hwnd):
+        u.ShowWindow(hwnd, 9)  # SW_RESTORE
+    cur_tid = k32.GetCurrentThreadId()
+    fg = u.GetForegroundWindow()
+    tids = {u.GetWindowThreadProcessId(hwnd, None)}
+    if fg:
+        tids.add(u.GetWindowThreadProcessId(fg, None))
+    attached: list[int] = []
+    for tid in tids:
+        if tid and tid != cur_tid and u.AttachThreadInput(cur_tid, tid, True):
+            attached.append(tid)
+    try:
+        u.BringWindowToTop(hwnd)
+        u.SetForegroundWindow(hwnd)
+        if u.GetForegroundWindow() != hwnd and hasattr(u, "SwitchToThisWindow"):
+            u.SwitchToThisWindow(hwnd, True)
+    finally:
+        for tid in attached:
+            u.AttachThreadInput(cur_tid, tid, False)
+    for _ in range(12):
+        if u.GetForegroundWindow() == hwnd and u.IsWindowVisible(hwnd) and not u.IsIconic(hwnd):
+            return True
+        time.sleep(0.05)
+    return u.GetForegroundWindow() == hwnd
+
+
 def close_browser_tabs(scope: str) -> tuple[bool, str]:
     """Deterministically close other/right/left tabs in Edge/Chrome/Firefox via UIA (works for vertical & horizontal tabs)."""
     patterns = _TAB_MENU_PATTERNS.get(scope)
@@ -525,110 +748,64 @@ def close_browser_tabs(scope: str) -> tuple[bool, str]:
     if sys.platform != "win32":
         return False, "仅支持 Windows。"
     from uiautomation import uiautomation as auto
-    from ..act.win_open import _focus_existing_exe
+
+    target = _find_browser_window()
+    if target is None:
+        return False, "未找到已打开的浏览器窗口。"
+    hwnd, pid = target
+    if not _force_focus_hwnd(hwnd):
+        return False, "未能将浏览器窗口切换到前台。"
+    time.sleep(0.12)
 
     with auto.UIAutomationInitializerInThread():
-        root = auto.GetRootControl()
-        fg = auto.GetForegroundControl()
-        fg_name = (fg.Name or "") if fg else ""
-        browser_win = None
-        if fg and any(tok in fg_name.lower() for tok in ("microsoft\u200b edge", "microsoft edge", "google chrome", "mozilla firefox", "brave")):
-            browser_win = fg
-        if browser_win is None:
-            for exe in _BROWSER_EXES:
-                if _focus_existing_exe(exe):
-                    time.sleep(0.2)
-                    break
-            for w in root.GetChildren():
-                wn = (w.Name or "").lower()
-                if any(tok in wn for tok in ("microsoft\u200b edge", "microsoft edge", "google chrome", "mozilla firefox", "brave")):
-                    browser_win = w
-                    break
-        if browser_win is None:
-            return False, "未找到已打开的浏览器窗口。"
-        try:
-            browser_win.SetFocus()
-        except Exception:
-            pass
-        time.sleep(0.15)
+        client = auto._AutomationClient.instance().IUIAutomation
+        core = auto._AutomationClient.instance().UIAutomationCore
 
-        def _collect_tabs(win):
-            tabs = []
-            selected = None
-            def walk(ctrl, depth=0):
-                nonlocal selected
-                if depth > 12:
-                    return
-                try:
-                    if ctrl.ControlTypeName == "TabItemControl":
-                        r = ctrl.BoundingRectangle
-                        if r.width() > 0 and r.height() > 0:
-                            is_sel = False
-                            try:
-                                is_sel = bool(ctrl.GetSelectionItemPattern().IsSelected)
-                            except Exception:
-                                pass
-                            tabs.append((ctrl, r, is_sel))
-                            if is_sel and selected is None:
-                                selected = (ctrl, r)
-                        return
-                    for ch in ctrl.GetChildren():
-                        walk(ch, depth + 1)
-                except Exception:
-                    return
-            walk(win)
-            return tabs, selected
-
-        tabs, selected = _collect_tabs(browser_win)
+        tabs, selected = _collect_browser_tabs_fast(client, core, hwnd)
         before = len(tabs)
         if before <= 1:
-            return True, f"当前浏览器只有 {before} 个标签页，无需关闭其他。"
+            return True, f"当前浏览器只有 {before} 个标签页，无需关闭。"
         if selected is None:
-            selected = (tabs[-1][0], tabs[-1][1])
-        _ctrl, rect = selected
-        cx = (rect.left + rect.right) // 2
-        cy = (rect.top + rect.bottom) // 2
-        auto.RightClick(cx, cy, waitTime=0.4)
+            selected = tabs[-1][0]
+        left, top, right, bottom = selected
+        cx = left + min(24, max(8, (right - left) // 2))
+        cy = (top + bottom) // 2
+        auto.RightClick(cx, cy, waitTime=0.18)
 
         menu_item = None
-        def _scan_menu(ctrl, depth=0):
-            nonlocal menu_item
-            if depth > 10 or menu_item is not None:
-                return
-            try:
-                if ctrl.ControlTypeName == "MenuItemControl":
-                    name = (ctrl.Name or "").strip()
-                    if any(pat in name for pat in patterns):
-                        menu_item = ctrl
-                        return
-                for ch in ctrl.GetChildren():
-                    _scan_menu(ch, depth + 1)
-            except Exception:
-                return
+        deadline = time.monotonic() + 1.2
+        while time.monotonic() < deadline:
+            menu_item = _find_tab_menu_item_fast(client, hwnd, pid, patterns)
+            if menu_item is not None:
+                break
+            time.sleep(0.08)
 
-        _scan_menu(browser_win)
         if menu_item is None:
-            for w in root.GetChildren():
-                if w.ControlTypeName == "MenuControl" or "Chrome_WidgetWin_1" in (w.ClassName or ""):
-                    _scan_menu(w)
-                if menu_item is not None:
-                    break
-        if menu_item is None:
-            auto.SendKeys("{Esc}", waitTime=0.1)
+            auto.SendKeys("{Esc}", waitTime=0.08)
             return False, "未在标签页右键菜单中找到对应关闭项。"
-        try:
-            mr = menu_item.BoundingRectangle
-            if mr.width() > 0 and mr.height() > 0:
-                auto.Click((mr.left + mr.right) // 2, (mr.top + mr.bottom) // 2, waitTime=0.15)
-            else:
-                menu_item.GetInvokePattern().Invoke()
-        except Exception:
-            auto.SendKeys("{Esc}", waitTime=0.1)
-            return False, "点击标签页菜单项失败。"
 
-        time.sleep(0.35)
-        after_tabs, _ = _collect_tabs(browser_win)
-        after = len(after_tabs)
+        try:
+            mr = menu_item.CurrentBoundingRectangle
+            if mr.right > mr.left and mr.bottom > mr.top:
+                auto.Click((mr.left + mr.right) // 2, (mr.top + mr.bottom) // 2, waitTime=0.12)
+            else:
+                pat = menu_item.GetCurrentPattern(10000)  # UIA_InvokePatternId
+                if not pat:
+                    raise RuntimeError("no invoke pattern")
+                pat.QueryInterface(core.IUIAutomationInvokePattern).Invoke()
+        except Exception as exc:
+            auto.SendKeys("{Esc}", waitTime=0.08)
+            return False, f"点击标签页菜单项失败: {exc}"
+
+        after = before
+        poll_end = time.monotonic() + 2.5
+        while time.monotonic() < poll_end:
+            time.sleep(0.15)
+            after_tabs, _ = _collect_browser_tabs_fast(client, core, hwnd)
+            after = len(after_tabs)
+            if after < before:
+                break
+
         closed = max(0, before - after)
         if closed > 0:
             return True, f"已关闭 {closed} 个标签页，当前保留 {after} 个。"
