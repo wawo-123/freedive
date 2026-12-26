@@ -66,8 +66,14 @@ class PlanLog:
         "repeated_call": "已停止重复执行相同命令。",
         "repeated_click": "已停止反复点击同一位置。",
         "no_change": "连续操作后画面没有变化，任务已停止。",
+        "window_unverified": "三轮后仍未确认目标窗口，已停止重试。",
         "unknown": "保护机制已停止任务。",
     }
+    _KNOWN_VERBS = frozenset({
+        "move", "click", "double", "drag", "stroke", "scroll", "type", "press",
+        "hold", "release", "wait", "open", "close", "paint", "inspect", "say",
+        "note", "task", "done", "point", "rclick", "focus",
+    })
 
     def __init__(self, folder: str | Path, session_id: str, clock: SessionClock) -> None:
         self.path: Path | None = None
@@ -87,6 +93,23 @@ class PlanLog:
         if kind == "turn_done":
             counts = {key: fields.get(key, 0) for key in ("turn", "commands", "drawn")}
             if all(type(n) is int and n >= 0 for n in counts.values()):
+                for num_key in ("images", "input_tokens", "cached_tokens", "output_tokens"):
+                    val = fields.get(num_key)
+                    if type(val) is int and val >= 0:
+                        counts[num_key] = val
+                for flt_key in ("ttft_ms", "llm_ms", "cache_hit_ratio"):
+                    val = fields.get(flt_key)
+                    if isinstance(val, (int, float)) and not isinstance(val, bool) and val >= 0:
+                        counts[flt_key] = round(float(val), 2 if flt_key != "cache_hit_ratio" else 3)
+                raw_text = fields.get("text")
+                if isinstance(raw_text, str) and raw_text:
+                    verbs = []
+                    for line in raw_text.splitlines()[:24]:
+                        head = line.strip().split(None, 1)
+                        if head and head[0].lower() in cls._KNOWN_VERBS:
+                            verbs.append(head[0].lower())
+                    if verbs:
+                        counts["verbs"] = verbs
                 return counts
         elif kind == "guard_stop":
             reason = fields.get("reason")
