@@ -9,6 +9,7 @@ newest frame, held modifiers and confirmed commands.
 from __future__ import annotations
 
 import asyncio
+import os
 import re
 import sys
 import time
@@ -389,6 +390,7 @@ class Brain:
         self._turn_drawn = 0
         self._turn_start_jpeg: bytes | None = None
         self._prev_sent_jpeg: bytes | None = None
+        self._before_action_frame: Frame | None = None
         self._turn_start_table_id: str = ""
         self._start_open_windows: tuple[str, ...] = ()
         self._turn_alt_f4_sent: bool = False
@@ -1090,20 +1092,53 @@ class Brain:
             history, timeline = self.speech_context.for_turn(frame)
             frames = [*history, frame]
             context += timeline
-        images = list(frames) + self.extra_images + roi_frames
+        display_frame = frame
+        if os.environ.get("FREEFALL_FRAME_GRID") == "1" and not self.cfg.guide:
+            try:
+                from ..capture.annotate import annotate_frame
+                display_frame = annotate_frame(
+                    frame,
+                    cursor_px=self._cursor_px(frame),
+                    grid=True,
+                    space=self.space,
+                )
+            except Exception:
+                display_frame = frame
+        images = [display_frame if f is frame else f for f in frames]
+        before_frame = self._before_action_frame
+        if (
+            turn > 1
+            and not self.cfg.guide
+            and not self.extra_images
+            and os.environ.get("FREEFALL_DISABLE_BEFORE_AFTER") != "1"
+            and len(images) == 1
+            and before_frame is not None
+            and before_frame.jpeg != frame.jpeg
+            and 0 <= (frame.t - before_frame.t) <= 15.0
+            and self.provider.supports_images
+        ):
+            images = [before_frame, display_frame]
+            context += (
+                f"\nImages: [1] BEFORE previous action (t={before_frame.t:.2f}s), "
+                f"[2] CURRENT screen (t={frame.t:.2f}s). Compare both to verify whether the "
+                "previous action changed the screen; do NOT repeat it if the goal already appeared."
+            )
+        images = images + self.extra_images + roi_frames
         self.extra_images = []
         prompt = system_prompt(self.space, pointer=self.pointer is not None and not self.cfg.guide, elements=bool(table),
                                guide=self.cfg.guide)
+        # Keep truly per-turn transient guards in trailing `context` (after images),
+        # while task-level rules stay in `system` so the prefix cache stays hot within a task.
         risky_modal = detect_risky_modal(table)
         if risky_modal and not self.cfg.guide:
-            prompt += (f"\nSafety modal guard: A sensitive prompt ('{risky_modal}') appears visible on screen. "
-                       "Do NOT click confirm/allow/pay/delete automatically; use `say` to ask the user for confirmation and stop with `done` first.")
+            context += (f"\nSafety modal guard: A sensitive prompt ('{risky_modal}') appears visible on screen. "
+                        "Do NOT click confirm/allow/pay/delete automatically; use `say` to ask the user for confirmation and stop with `done` first.")
         if not self.cfg.guide and not self.cfg.dry_run:
             try:
                 from ..act.bg_uia import is_foreground_elevated_mismatch
                 if is_foreground_elevated_mismatch():
-                    prompt += ("\nUIPI elevation guard: The foreground window is running as Administrator while Freedive is not. "
-                               "OS input injection may be blocked silently. Do NOT retry blind clicks; use `say` to tell the user and stop with `done`.")
+                    context += ("\nUIPI elevation guard: The foreground window is running as Administrator while Freedive is not. "
+                                "OS input injection may be blocked silently. Do NOT retry blind clicks; use `say` to tell the user and stop with `done`.")
             except Exception:
                 pass
         active_title = (table.window_title if table and table.window_title else "") or self.active_window_title()
@@ -1130,7 +1165,7 @@ class Brain:
                        "If the board is visible choose one legal arrow press, e.g. press left. "
                        "Never predict future moves or append waits. If the game is over, report done. "
                        "If no game is visible, ask the user with say. Never hold keys.")
-            images = [frame]
+            images = [display_frame]
         messages = [Message("system", prompt), Message("user", context)]
         self.print(
             f"turn {turn}: frame #{frame.seq} age {1000 * (request_t - obs_t):.0f} ms, "
@@ -1337,17 +1372,29 @@ class Brain:
                     pass  # The stream may already be closed.
         pt = getattr(self.provider, "timing", None)
         ttft = None
+        llm_ms = None
         if pt is not None and pt.first_token_at is not None:
             ttft = (pt.first_token_at - pt.request_start) * 1000
+        if pt is not None and pt.done_at is not None:
+            llm_ms = (pt.done_at - pt.request_start) * 1000
+        in_tok = getattr(pt, "input_tokens", None)
+        cached_tok = getattr(pt, "cached_tokens", None)
+        cache_ratio = round(cached_tok / in_tok, 3) if (in_tok and cached_tok is not None and in_tok > 0) else None
+        if self._turn_mutated:
+            self._before_action_frame = frame
         self._log(
             "turn_done",
             turn=turn,
             commands=n_cmds,
             drawn=self._turn_drawn,
+            images=len(images),
             text="".join(text_parts),
             prose=parser.prose[-5:],
             ttft_ms=ttft,
-            input_tokens=getattr(pt, "input_tokens", None),
+            llm_ms=llm_ms,
+            input_tokens=in_tok,
+            cached_tokens=cached_tok,
+            cache_hit_ratio=cache_ratio,
             output_tokens=getattr(pt, "output_tokens", None),
         )
         if n_cmds == 0:
@@ -1533,6 +1580,7 @@ class Brain:
         self._last_action_cmd = ""
         self._last_action_t = None
         self._prev_sent_jpeg = None
+        self._before_action_frame = None
         self._turn_start_table_id = ""
         self._start_open_windows = ()
         self._turn_alt_f4_sent = False

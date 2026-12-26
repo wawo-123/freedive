@@ -200,6 +200,7 @@ class DoubaoASRTranscription:
         self._token = token.strip()
         self.base_url = (base_url or self.DEFAULT_URL).strip()
         self.last_ms = 0.0
+        self._drop_corpus = False
 
     @staticmethod
     def _resample_to_16k(pcm: bytes, rate: int) -> tuple[bytes, int]:
@@ -236,10 +237,19 @@ class DoubaoASRTranscription:
             headers["X-Api-Access-Key"] = self._token
         else:
             headers["X-Api-Key"] = self._token
+        req_body: dict = {"model_name": "bigmodel", "enable_itn": True, "enable_punc": True}
+        if not self._drop_corpus and os.environ.get("FREEFALL_DISABLE_DOUBAO_HOTWORDS") != "1":
+            try:
+                from .hotwords import doubao_hotword_context
+                ctx_json = doubao_hotword_context(limit=60)
+                if ctx_json:
+                    req_body["corpus"] = {"context": ctx_json}
+            except Exception:
+                pass
         payload = {
             "user": {"uid": "freedive"},
             "audio": {"data": audio_b64, "format": "wav"},
-            "request": {"model_name": "bigmodel", "enable_itn": True, "enable_punc": True},
+            "request": req_body,
         }
         t0 = time.perf_counter()
         try:
@@ -248,6 +258,10 @@ class DoubaoASRTranscription:
                     resp = await client(self.base_url).post(
                         self.base_url, headers=headers, json=payload, timeout=httpx.Timeout(15.0)
                     )
+                    if resp.status_code == 400 and "corpus" in req_body and attempt == 0:
+                        self._drop_corpus = True
+                        req_body.pop("corpus", None)
+                        continue
                     return _doubao_result(resp)
                 except httpx.TimeoutException:
                     error = DoubaoASRError("timeout")
@@ -668,6 +682,17 @@ class FasterWhisperTranscription:
     def _run_model(self, model, audio, *, partial=False) -> str:
         # PTT and hands-free clips already isolate speech; only invoke Silero VAD on long >10s recordings.
         use_vad = len(audio) > 16000 * 10
+        if self.notepad:
+            init_prompt = self._NOTEPAD_PROMPT
+        elif self.editor:
+            init_prompt = self._EDITOR_PROMPT
+        else:
+            init_prompt = self._ZH_PROMPT
+            try:
+                from .hotwords import whisper_hotword_prompt
+                init_prompt = whisper_hotword_prompt(self._ZH_PROMPT, max_extra_chars=120)
+            except Exception:
+                pass
         kwargs: dict = {
             "language": "zh",
             "beam_size": 1 if partial else (4 if self.device == "cuda" else 2),
@@ -676,8 +701,7 @@ class FasterWhisperTranscription:
             "vad_filter": use_vad,
             "condition_on_previous_text": False,
             "no_speech_threshold": 0.6,
-            "initial_prompt": (self._NOTEPAD_PROMPT if self.notepad else
-                               self._EDITOR_PROMPT if self.editor else self._ZH_PROMPT),
+            "initial_prompt": init_prompt,
         }
         if use_vad:
             kwargs["vad_parameters"] = {"min_silence_duration_ms": 400, "speech_pad_ms": 200}
