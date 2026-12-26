@@ -428,7 +428,10 @@ def open_site_key(name: str) -> str:
     return "site:" + host if host else ""
 
 
-def resolve_target(name: str) -> tuple[str, str] | None:
+_APP_SUFFIX_RE = re.compile(r"(?:客户端|桌面版|网页版|软件|程序|应用|工具|窗口)$")
+
+
+def resolve_target(name: str, *, _allow_phonetic: bool = True) -> tuple[str, str] | None:
     """Resolve `name` to `(kind, target)` where kind is 'uri', 'folder', 'shortcut', or 'exe'."""
     cleaned = name.strip().strip('"').strip("'")
     if not cleaned:
@@ -510,24 +513,47 @@ def resolve_target(name: str) -> tuple[str, str] | None:
         except Exception:
             pass
 
+    # 5. Strip trailing generic suffixes (e.g. "微信客户端", "任务管理器窗口") and retry once.
+    if _allow_phonetic:
+        stripped = _APP_SUFFIX_RE.sub("", cleaned).strip()
+        if stripped and stripped != cleaned:
+            res = resolve_target(stripped, _allow_phonetic=False)
+            if res is not None:
+                return res
+        # 6. High-precision Chinese phonetic match against canonical Windows aliases/tools/settings.
+        try:
+            from ..audio.voice_commands import correct_app_name
+            repaired = correct_app_name(cleaned)
+            if repaired and repaired != cleaned:
+                res = resolve_target(repaired, _allow_phonetic=False)
+                if res is not None:
+                    return res
+        except Exception:
+            pass
+
     return None
 
 
 def unresolved_hint(name: str) -> str:
     """Return a clarification for close matches; the caller must not open it."""
-    if sys.platform != "win32":
-        return ""
+    if sys.platform == "win32":
+        try:
+            from ..winapp.app_index import get_app_index
+            matched = get_app_index().resolve(name)
+        except Exception:
+            matched = None
+        if matched is not None:
+            if matched.ambiguous:
+                return "找到多个相近应用，请确认名称后重说。"
+            if matched.kind != "exact":
+                return f"可能是指「{matched.name}」，请说完整名称后再试。"
     try:
-        from ..winapp.app_index import get_app_index
-        matched = get_app_index().resolve(name)
+        from ..audio.voice_commands import suggest_app_names
+        cands = suggest_app_names(name, limit=3)
+        if cands:
+            return f"未找到「{name}」，相近应用：{'、'.join(cands)}。"
     except Exception:
-        return ""
-    if matched is None:
-        return ""
-    if matched.ambiguous:
-        return "找到多个相近应用，请确认名称后重说。"
-    if matched.kind != "exact":
-        return f"可能是指「{matched.name}」，请说完整名称后再试。"
+        pass
     return ""
 
 

@@ -152,3 +152,31 @@ def test_misheard_calculator_uses_local_batch_without_model():
         assert intent is not None and intent.kind == "batch"
         assert 'type "38*6-3"' in intent.lines and "225" in intent.lines[-1]
         assert 'open "计算器"' in intent.lines
+
+
+def test_phonetic_and_suffix_app_resolution_general():
+    from freedive.act.win_open import resolve_target, unresolved_hint
+    from freedive.audio.voice_commands import correct_app_name, repair_spoken_command
+
+    # Tier 1 exact pinyin (2+ chars), Tier 2 Mandarin fuzzy (3+ chars), Tier 3 consonant sub (4+ any pos)
+    assert repair_spoken_command("打开进城管理器。") == "打开进程管理器。"
+    assert repair_spoken_command("关掉人务管理器。") == "关掉任务管理器。"
+    assert repair_spoken_command("切到计栓器。") == "切到计算器。"
+    assert repair_spoken_command("打开空制面板。") == "打开控制面板。"
+    assert repair_spoken_command("打开阵务管理器。") == "打开任务管理器。"
+    assert repair_spoken_command("打开统制面板。") == "打开控制面板。"
+    assert repair_spoken_command("关闭击断器。") == "关闭计算器。"
+    assert repair_spoken_command("退出计事本。") == "退出记事本。"
+    # Suffix stripping + direct resolve_target fallback (even without voice pipeline)
+    assert resolve_target("计算器程序")[1].lower().endswith("calc.exe")
+    assert resolve_target("任务管理器窗口")[1].lower().endswith("taskmgr.exe")
+    assert resolve_target("进城管理器")[1].lower().endswith("taskmgr.exe")
+    assert resolve_target("鸡算器")[1].lower().endswith("calc.exe")
+    # Distinct apps & protected words never collapse
+    assert correct_app_name("计时器") == "计时器"
+    assert correct_app_name("计算机") == "计算机"
+    assert correct_app_name("计算题") == "计算题"
+    assert correct_app_name("记事簿") == "记事簿"
+    assert correct_app_name("资源监视器") == "资源监视器"
+    assert correct_app_name("流量器") == "流量器"
+    assert "任务管理器" in unresolved_hint("任务管")

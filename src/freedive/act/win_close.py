@@ -121,6 +121,16 @@ def close_target(name: str, *, allow_protected: bool = False) -> tuple[bool, str
         return False, f"已拒绝关闭受保护窗口：{clean}"
     wins = _match_windows(clean, allow_protected=allow_protected)
     if not wins:
+        try:
+            from ..audio.voice_commands import correct_app_name
+            repaired = correct_app_name(clean)
+            if repaired and repaired != clean and (allow_protected or not _PROTECTED_RE.search(repaired)):
+                wins = _match_windows(repaired, allow_protected=allow_protected)
+                if wins:
+                    clean = repaired
+        except Exception:
+            pass
+    if not wins:
         return True, f"当前没有打开的 {clean} 窗口。"
     u = ctypes.windll.user32
     hwnds = [h for h, _exe, _title in wins]

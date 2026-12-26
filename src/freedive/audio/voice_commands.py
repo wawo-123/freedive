@@ -15,22 +15,53 @@ import re
 # that must remain untouched. A timer is intentionally NOT a calculator.
 _APPS = (
     "计算器", "计时器", "秒表", "计算机", "记事本", "画图", "画板", "浏览器",
-    "设置", "资源管理器", "文件资源管理器", "任务管理器", "控制面板", "截图工具",
-    "终端", "命令提示符", "命令提示符窗口", "剪映", "剪映专业版",
-    "Edge", "Edge浏览器", "Chrome", "Chrome浏览器", "Firefox", "火狐浏览器", "bilibili",
+    "设置", "资源管理器", "文件资源管理器", "任务管理器", "进程管理器", "控制面板", "截图工具",
+    "资源监视器", "性能监视器", "设备管理器", "磁盘管理", "服务管理器", "事件查看器",
+    "注册表编辑器", "注册表", "终端", "命令提示符", "命令提示符窗口", "命令行",
+    "剪映", "剪映专业版", "微信", "豆包", "网易云音乐", "谷歌浏览器", "火狐浏览器",
+    "Edge", "Edge浏览器", "Chrome", "Chrome浏览器", "Firefox", "bilibili",
 )
-_PROTECTED = frozenset(_APPS)
-_TARGETS = tuple(name for name in _APPS if name not in ("计时器", "秒表", "计算机", "命令提示符窗口"))
+_PROTECTED = frozenset(_APPS) | frozenset({
+    "计算题", "记事簿", "画图板", "设计器", "流量器", "调节器",
+})
+_BASE_TARGETS = tuple(name for name in _APPS if name not in ("计时器", "秒表", "计算机", "命令提示符窗口"))
 _POLITE = r"(?:(?:请|麻烦|麻烦你|可以|能不能|帮我|给我|我要|我想)\s*)*"
 _OPEN = re.compile(
-    rf"^{_POLITE}(?:打开|启动|运行)\s*(?:一下|我的|这个|那个)?\s*"
+    rf"^{_POLITE}(?:打开|启动|运行|关闭|关掉|关上|退出|切换到|切到|切回)\s*(?:一下|我的|这个|那个)?\s*"
     r"(?P<name>[A-Za-z\u3400-\u9fff][A-Za-z0-9_\-\u3400-\u9fff ]{1,18}?)"
     r"(?=$|[，,。.!！?？、；;\n]|\s*(?:并|然后|接着|帮我|给我|里面|里的|计算|算一下|算|输入|搜索))"
 )
-_SUFFIX = re.compile(r"(?:软件|程序|应用|工具)$")
+_SUFFIX = re.compile(r"(?:客户端|桌面版|网页版|软件|程序|应用|工具|窗口)$")
+_CJK_ONLY = re.compile(r"^[\u3400-\u9fff]+$")
 
 
-@lru_cache(maxsize=128)
+@lru_cache(maxsize=1)
+def _all_targets() -> tuple[str, ...]:
+    """Combine core spoken targets with win_open's canonical Chinese app/tool/settings names."""
+    seen: set[str] = set()
+    out: list[str] = []
+
+    def _add(name: str) -> None:
+        clean = (name or "").strip()
+        if not clean or clean in seen or clean in ("计时器", "秒表", "计算机", "命令提示符窗口"):
+            return
+        if _CJK_ONLY.match(clean) and len(clean) >= 2:
+            seen.add(clean)
+            out.append(clean)
+
+    for item in _BASE_TARGETS:
+        _add(item)
+    try:
+        from ..act import win_open
+        for mapping in (win_open._APP_ALIASES, win_open._SYSTEM_TOOLS, win_open._SETTINGS_URIS):
+            for key in mapping:
+                _add(key)
+    except Exception:
+        pass
+    return tuple(out)
+
+
+@lru_cache(maxsize=512)
 def _syllables(word: str) -> tuple[tuple[str, str], ...] | None:
     try:
         from pypinyin import Style, lazy_pinyin
@@ -43,43 +74,115 @@ def _syllables(word: str) -> tuple[tuple[str, str], ...] | None:
     return tuple(zip(initials, finals))
 
 
-def correct_app_name(name: str) -> str:
-    """Return a known app name for a clear phonetic match, else the input.
+def _fuzzy_syllable(initial: str, final: str) -> tuple[str, str]:
+    """Normalize common Mandarin ASR/dialect confusions (zh/z, ch/c, sh/s, n/l, ang/an, eng/en, ing/in)."""
+    init_map = {"zh": "z", "ch": "c", "sh": "s", "l": "n"}
+    fin_map = {
+        "ang": "an", "eng": "en", "ing": "in",
+        "iang": "ian", "iong": "ion", "uang": "uan",
+    }
+    return init_map.get(initial, initial), fin_map.get(final, final)
 
-    Three-syllable-or-longer names tolerate one changed consonant in a middle
-    syllable when every vowel ending agrees. This matches observed mishearings
-    such as 击断器/计算器 and 纪栓器/计算器 without mapping 计时器 (timer),
-    计算机 (computer), or short ordinary words. No fuzzy shortcut launches.
-    """
-    raw = (name or "").strip()
-    base = _SUFFIX.sub("", raw).strip()
-    if not base or base in _PROTECTED or raw in _TARGETS:
-        return raw
-    # Only Chinese names go through the phonetic matcher.
-    if len(re.findall(r"[\u3400-\u9fff]", base)) != len(base) or len(base) < 3:
-        return raw
+
+def _fuzzy_key(syllables: tuple[tuple[str, str], ...]) -> tuple[tuple[str, str], ...]:
+    return tuple(_fuzzy_syllable(i, f) for i, f in syllables)
+
+
+def _match_candidates(base: str) -> tuple[list[str], list[str], list[str]]:
+    """Return (exact_pinyin, fuzzy_pinyin, consonant_sub) target matches."""
     heard = _syllables(base)
     if heard is None:
-        return raw
+        return [], [], []
+    heard_fuzzy = _fuzzy_key(heard)
+    n = len(heard)
     exact: list[str] = []
-    fuzzy: list[str] = []
-    for target in _TARGETS:
+    fuzzy_mandarin: list[str] = []
+    consonant_sub: list[str] = []
+    for target in _all_targets():
         said = _syllables(target)
-        if said is None or len(said) != len(heard) or len(said) < 3:
+        if said is None or len(said) != n:
             continue
         if said == heard:
             exact.append(target)
             continue
+        if n < 3:
+            continue
+        if _fuzzy_key(said) == heard_fuzzy:
+            fuzzy_mandarin.append(target)
+            continue
         if tuple(f for _, f in said) != tuple(f for _, f in heard):
             continue
         differences = [i for i, (a, b) in enumerate(zip(said, heard)) if a != b]
-        # Only a consonant substitution in one of the internal syllables.
-        if len(differences) == 1 and 0 < differences[0] < len(said) - 1:
-            fuzzy.append(target)
-    matches = exact or (fuzzy if len(fuzzy) == 1 else [])
-    if len(matches) != 1:
+        # 3-char names tolerate one middle-syllable consonant change (preserves
+        # 计算题/记事簿). 4+ char names tolerate one consonant change anywhere.
+        if len(differences) == 1 and (n >= 4 or 0 < differences[0] < n - 1):
+            consonant_sub.append(target)
+    return exact, fuzzy_mandarin, consonant_sub
+
+
+def _dedupe_canonical(targets: list[str]) -> list[str]:
+    """Deduplicate synonyms that resolve to the same canonical target (e.g. 任务管理器 / 进程管理器 -> taskmgr.exe)."""
+    if len(targets) <= 1:
+        return targets
+    try:
+        from ..act import win_open
+        groups: dict[str, str] = {}
+        for t in targets:
+            res = win_open.resolve_target(t, _allow_phonetic=False) if hasattr(win_open, "resolve_target") else None
+            key = f"{res[0]}:{res[1].lower()}" if res else t
+            groups.setdefault(key, t)
+        return list(groups.values())
+    except Exception:
+        return targets
+
+
+def correct_app_name(name: str) -> str:
+    """Return a known app name for a clear phonetic match, else the input.
+
+    Tier 1: exact tone-free pinyin (2+ Chinese chars, single canonical winner).
+    Tier 2: Mandarin fuzzy pinyin (zh/z, ch/c, sh/s, n/l, n/ng) on 3+ chars.
+    Tier 3: single consonant substitution with identical finals (middle syllable
+            for 3-char names so 计算题/记事簿 stay distinct; any syllable for 4+).
+    """
+    raw = (name or "").strip()
+    base = _SUFFIX.sub("", raw).strip()
+    if not base or base in _PROTECTED or raw in _PROTECTED:
         return raw
-    return matches[0]
+    if not _CJK_ONLY.match(base) or len(base) < 2:
+        return raw
+    exact, fuzzy_mandarin, consonant_sub = _match_candidates(base)
+    for bucket in (exact, fuzzy_mandarin, consonant_sub):
+        if not bucket:
+            continue
+        unique = _dedupe_canonical(bucket)
+        if len(unique) == 1:
+            return unique[0]
+        return raw
+    return raw
+
+
+def suggest_app_names(name: str, *, limit: int = 3) -> list[str]:
+    """Return up to `limit` phonetic/prefix candidate names for user/VLM clarification."""
+    base = _SUFFIX.sub("", (name or "").strip()).strip()
+    if not base or not _CJK_ONLY.match(base) or len(base) < 2:
+        return []
+    exact, fuzzy_mandarin, consonant_sub = _match_candidates(base)
+    ordered: list[str] = []
+    seen: set[str] = set()
+    for t in (*exact, *fuzzy_mandarin, *consonant_sub):
+        if t not in seen:
+            seen.add(t)
+            ordered.append(t)
+    if len(ordered) < limit:
+        for t in _all_targets():
+            if t in seen:
+                continue
+            if len(base) >= 2 and (t.startswith(base) or base.startswith(t)):
+                seen.add(t)
+                ordered.append(t)
+            if len(ordered) >= limit:
+                break
+    return ordered[:limit]
 
 
 def repair_spoken_command(text: str) -> str:
