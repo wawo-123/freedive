@@ -158,7 +158,7 @@ class WindowsUIASnapshot:
         frame_w: int,
         frame_h: int,
         display: DisplayGeometry,
-        max_elements: int = 140,
+        max_elements: int = 180,
     ) -> dict[str, Any] | None:
         """Walk popup menus + foreground window chrome (skipping deep web DOM) and return `ax.elements`."""
         try:
@@ -399,36 +399,67 @@ class WindowsUIASnapshot:
                 if root_el is not None:
                     _walk_chrome(root_el, 0)
 
-                # 3. Shallow pass into DocumentControl only if chrome pass stayed fast.
-                doc_deadline = min(hard_deadline, t0 + 0.30)
-                if doc_nodes and len(wire_elements) < max_elements and time.monotonic() < doc_deadline:
-                    q = collections.deque((d, 0) for d in doc_nodes)
-                    visited_doc = 0
-                    while q and len(wire_elements) < max_elements and visited_doc < 140 and time.monotonic() < doc_deadline:
-                        cur, d = q.popleft()
-                        visited_doc += 1
-                        if d >= 6:
-                            continue
+                # 3. Fast native C++ UIA FindAll on visible DocumentControl(s) (replaces slow depth-6 BFS
+                # that missed webpage links/news headlines and caused blind pixel clicking).
+                if doc_nodes and len(wire_elements) < max_elements and time.monotonic() < hard_deadline:
+                    # Prefer the document matching the active window title (active tab over
+                    # background tabs that Edge keeps with offscreen=0 and full rects).
+                    wt_low = (win_title or "").replace("\u200b", "").strip().lower()
+
+                    def _doc_score(d_el) -> tuple[int, int]:
                         try:
-                            ch = walker.GetFirstChildElement(cur)
+                            br = d_el.CurrentBoundingRectangle
+                            if d_el.CurrentIsOffscreen:
+                                return (0, 0)
+                            w = max(0, int(br.right) - int(br.left))
+                            h = max(0, int(br.bottom) - int(br.top))
+                            area = w * h if w >= 120 and h >= 80 else 0
+                            if area <= 0:
+                                return (0, 0)
+                            dn = (d_el.CurrentName or "").replace("\u200b", "").strip().lower()
+                            title_hit = 1 if (dn and wt_low and (dn in wt_low or wt_low.startswith(dn[:12]))) else 0
+                            return (title_hit, area)
                         except Exception:
-                            continue
-                        sibling_count = 0
-                        while ch and sibling_count < 32:
-                            sibling_count += 1
-                            try:
-                                ct = ch.CurrentControlType
-                                _try_add(ch, ct, hwnd, False)
-                                if ct != 50000 and d + 1 < 6:
-                                    q.append((ch, d + 1))
-                            except Exception:
-                                pass
-                            try:
-                                ch = walker.GetNextSiblingElement(ch)
-                            except Exception:
+                            return (0, 0)
+
+                    ranked_docs = sorted(
+                        ((_doc_score(d_el), d_el) for d_el in doc_nodes),
+                        key=lambda pair: pair[0],
+                        reverse=True,
+                    )
+                    try:
+                        c_link = client.CreatePropertyCondition(30003, 50005)   # HyperlinkControl
+                        c_btn = client.CreatePropertyCondition(30003, 50000)    # ButtonControl
+                        c_edit = client.CreatePropertyCondition(30003, 50004)   # EditControl
+                        c_doc_int = client.CreateOrCondition(client.CreateOrCondition(c_link, c_btn), c_edit)
+                    except Exception:
+                        c_doc_int = None
+                    if c_doc_int is not None:
+                        # Prefer the active main document; skip background tabs with matching large rects
+                        # once the primary document already yielded visible interactive controls.
+                        before_doc_count = len(wire_elements)
+                        for (_thit, area), d_el in ranked_docs:
+                            if area <= 0 or len(wire_elements) >= max_elements or time.monotonic() > hard_deadline:
                                 break
-                        if ch is not None:
-                            truncated = True
+                            try:
+                                arr = d_el.FindAll(4, c_doc_int)  # TreeScope_Descendants = 4
+                            except Exception:
+                                continue
+                            total_found = int(arr.Length) if arr else 0
+                            if total_found > 260:
+                                truncated = True
+                            for idx in range(min(total_found, 260)):
+                                if len(wire_elements) >= max_elements or time.monotonic() > hard_deadline:
+                                    truncated = True
+                                    break
+                                try:
+                                    el_d = arr.GetElement(idx)
+                                    ct_d = el_d.CurrentControlType
+                                    _try_add(el_d, ct_d, hwnd, False)
+                                except Exception:
+                                    continue
+                            if len(wire_elements) - before_doc_count >= 12:
+                                break
         except Exception:
             return None
 
