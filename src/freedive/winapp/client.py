@@ -2881,7 +2881,7 @@ class FreefallWindowsClient:
         from ..painter import PAINT_TIMEOUT_S
         from ..painter.diagram_win import render_diagram_in_paint
         from ..painter.paint_win import UnsavedArtwork, Win11PaintExecutor
-        from ..painter.spec import parse_paint_request
+        from ..painter.spec import detect_incremental_paint, detect_region, parse_paint_request
         from ..painter.studio import Studio
         from .secrets import app_data_dir
 
@@ -2890,6 +2890,12 @@ class FreefallWindowsClient:
         from dataclasses import replace as _replace
         from pathlib import Path as _Path
         req = parse_paint_request(subject)
+        task_text = self._last_task_text or ""
+        if resume_id is None and req.fresh_canvas and detect_incremental_paint(task_text):
+            reg = req.region if req.region != (0.0, 0.0, 1.0, 1.0) else (
+                detect_region(subject) or detect_region(task_text) or (0.58, 0.22, 0.96, 0.78)
+            )
+            req = _replace(req, fresh_canvas=False, region=reg)
         ref_img = str(getattr(self.settings, "paint_reference_image", "") or "").strip()
         if (ref_img and not req.local_image_path and req.fresh_canvas
                 and req.style != "diagram" and req.paint_mode != "direct"

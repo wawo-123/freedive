@@ -26,7 +26,7 @@ _REGION_MAP: tuple[tuple[tuple[str, ...], tuple[float, float, float, float]], ..
     (("左下角", "左下方", "bottom left", "lower left"), (0.04, 0.54, 0.40, 0.96)),
     (("正上方", "顶部", "上面", "上方", "top"), (0.30, 0.03, 0.70, 0.42)),
     (("正下方", "底部", "下面", "下方", "bottom"), (0.30, 0.58, 0.70, 0.97)),
-    (("右边", "右侧", "右面", "right"), (0.58, 0.22, 0.96, 0.78)),
+    (("右边", "右侧", "右面", "旁边", "right"), (0.58, 0.22, 0.96, 0.78)),
     (("左边", "左侧", "左面", "left"), (0.04, 0.22, 0.42, 0.78)),
     (("中间", "中央", "正中", "center"), (0.28, 0.22, 0.72, 0.78)),
 )
@@ -37,6 +37,31 @@ _INK_KW = ("水墨", "国画", "工笔", "写意", "墨画", "ink wash", "sumi-e
 _OIL_KW = ("油画", "厚涂", "印象派", "梵高", "oil painting", "impasto")
 _WATERCOLOR_KW = ("水彩", "水粉", "淡彩", "watercolor", "gouache")
 _LANDSCAPE_KW = ("风景", "山水", "雪山", "日落", "日出", "星空", "夜景", "海边", "大海", "森林", "城市", "草原", "瀑布", "建筑", "landscape", "sunset", "mountain", "cityscape", "starry")
+
+
+_INCREMENTAL_RE = re.compile(
+    r"(?:右上角|左上角|右下角|左下角|正上方|正下方|上面|下面|左边|右边|左侧|右侧|旁边|空白处).{0,24}(?:加|添|补|放|画|绘|站|摆)|"
+    r"(?:画板|画布|画面).{0,6}(?:左上|右上|左下|右下|左侧|右侧|左边|右边|旁边|空白处)|"
+    r"(?:相同|同一|当前|这个|原有?|现有)(?:个|的)?(?:画板|画布|画面)|"
+    r"不(?:需要|用|要)?新建(?:画板|画布)?|"
+    r"(?:再放|再加|再画|接着画|继续画)(?:一[个只朵颗张副])?|"
+    r"\b(?:on the same canvas|beside|next to|keep the existing|without (?:creating )?a new canvas|add .{0,20} to the)\b",
+    re.I,
+)
+
+
+def detect_incremental_paint(text: str) -> bool:
+    """True when the request asks to draw onto the existing canvas instead of creating a new one."""
+    return bool(_INCREMENTAL_RE.search(text or ""))
+
+
+def detect_region(text: str) -> tuple[float, float, float, float] | None:
+    """Return a normalized Paint sub-region mentioned in `text`, or None."""
+    low = (text or "").lower()
+    for keys, box in _REGION_MAP:
+        if any(k in low for k in keys):
+            return box
+    return None
 
 
 def parse_paint_request(raw: str) -> PaintRequest:
@@ -96,15 +121,10 @@ def parse_paint_request(raw: str) -> PaintRequest:
 
     # Detect natural-language incremental region phrases if not already prefixed
     low = text.lower()
-    if fresh and re.search(r"(?:在)?(?:右上角|左上角|右下角|左下角|上面|下面|左边|右边|旁边|空白处).*(?:加|添|补|再画)", text):
+    if fresh and detect_incremental_paint(text):
         fresh = False
     if not fresh and region == (0.0, 0.0, 1.0, 1.0):
-        for keys, box in _REGION_MAP:
-            if any(k in low for k in keys):
-                region = box
-                break
-        if region == (0.0, 0.0, 1.0, 1.0):
-            region = (0.60, 0.06, 0.95, 0.48)
+        region = detect_region(text) or (0.60, 0.06, 0.95, 0.48)
 
     # Check if text is a local image path
     p = Path(text)

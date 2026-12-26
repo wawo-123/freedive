@@ -354,7 +354,7 @@ def test_art_settings_roundtrip_and_legacy_defaults(monkeypatch, tmp_path):
     settings = secrets.load_settings()
     assert settings.paint_mode == 'auto' and settings.paint_design and settings.paint_review
     assert not settings.paint_canvas_review and settings.paint_watch_canvas
-    assert settings.voice_screens and not settings.voice_prelook
+    assert settings.voice_screens and settings.voice_prelook
     dialog = ui.SettingsDialog(settings)
     dialog._paint_watch.setChecked(False)
     dialog._voice_screens.setChecked(False)

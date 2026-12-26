@@ -231,3 +231,24 @@ def test_timed_scroll_and_elapsed_clock():
     res = asyncio.run(brain.run("等几秒再结束"))
     assert res.status == "done"
     assert "Elapsed since task started:" in provider.calls[0]["messages"][1].content
+
+
+def test_incremental_paint_keeps_existing_canvas():
+    from freedive.painter.spec import detect_incremental_paint, parse_paint_request
+
+    for phrase in (
+        "direct:在黄色笑脸右侧的空白处画一个粉色的小人：圆形粉色脑袋，黑色小眼睛",
+        "direct:一个可爱的粉色小人，站在画板左侧空白处，圆圆的粉色脑袋，粉色身体",
+        "在旁边再放一个粉色的小人。",
+        "我说的是你在相同的这个画板上，不需要新建。",
+        "add:右侧:粉色小人",
+    ):
+        req = parse_paint_request(phrase)
+        assert req.fresh_canvas is False, phrase
+    assert detect_incremental_paint("打开那个画图软件，画一个笑脸表情包。") is False
+    fresh = parse_paint_request("打开那个画图软件，画一个笑脸表情包。")
+    assert fresh.fresh_canvas is True
+    right_req = parse_paint_request("在旁边再放一个粉色的小人。")
+    assert right_req.region[0] >= 0.55
+    left_req = parse_paint_request("direct:一个可爱的粉色小人，站在画板左侧空白处")
+    assert left_req.region[2] <= 0.45
