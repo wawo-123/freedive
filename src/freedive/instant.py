@@ -73,6 +73,7 @@ class Intent:
     editor: str = ""  # type: direct dictation target, or current focused field
     check_edit: bool = False  # conditional phrasing needs confirmation in Drive
     utility: str = ""  # Windows-only batches bound to one verified app
+    duration_ms: int = 0  # timed_scroll: total duration in milliseconds
 
 
 def _clean(text: str) -> str:
@@ -214,6 +215,58 @@ _ZH_SCROLL = re.compile(
     r"^再?(?:向|往)?(上|下)(?:滚|翻|划|滑)(?:动)?"
     r"(?:(?P<count>[一二两三四五六七八九十]|\d{1,2})(?:下|次|行)?|(?P<small>一?点儿?|一些))?$"
 )
+_ZH_TIMED_SCROLL = re.compile(
+    r"^(?:请|帮我|给我)?(?:(?P<slow>慢慢地?|缓慢地?|慢一点|慢点)|(?P<fast>快速地?|快一点|快点))?"
+    r"(?:持续|一直|不停地?)?(?:向|往)(?P<dir>上|下)(?:滚|翻|划|滑)(?:动)?"
+    r"[，,、\s]*(?:再?(?:滚|翻|划|滑)(?:动)?(?:个|了|大约|大概)?)?"
+    r"(?P<dur>半分钟|[一二两三四五六七八九十百\d]+(?:\.\d+)?\s*(?:秒钟?|分钟?))$"
+)
+_EN_TIMED_SCROLL = re.compile(
+    r"^(?:(?P<slow>slowly)\s+|(?P<fast>quickly|fast)\s+)?"
+    r"(?:keep\s+)?scroll(?:ing)?\s+(?P<dir>up|down)"
+    r"(?:\s+(?:slowly|fast|quickly))?\s+(?:for\s+)?(?P<dur>\d+(?:\.\d+)?)\s*(?P<unit>s|sec|secs|second|seconds|m|min|mins|minute|minutes)$",
+    re.I,
+)
+
+
+def _parse_zh_number(raw: str) -> float | None:
+    s = (raw or "").strip()
+    if not s:
+        return None
+    try:
+        return float(s)
+    except ValueError:
+        pass
+    digits = {"零": 0, "〇": 0, "一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
+    if s in digits:
+        return float(digits[s])
+    total = 0
+    cur = 0
+    for ch in s:
+        if ch in digits:
+            cur = digits[ch]
+        elif ch == "十":
+            total += (cur or 1) * 10
+            cur = 0
+        elif ch == "百":
+            total += (cur or 1) * 100
+            cur = 0
+        else:
+            return None
+    return float(total + cur) if (total + cur) > 0 else None
+
+
+def _parse_zh_duration_s(raw: str) -> float | None:
+    s = (raw or "").strip()
+    if s == "半分钟":
+        return 30.0
+    m = re.fullmatch(r"([一二两三四五六七八九十百\d]+(?:\.\d+)?)\s*(秒钟?|分钟?)", s)
+    if not m:
+        return None
+    num = _parse_zh_number(m.group(1))
+    if num is None or num <= 0:
+        return None
+    return num * 60.0 if m.group(2).startswith("分") else num
 _ZH_REPEAT = re.compile(r"^(再来一次|再滚一次|继续滚动|再滚一下|再滑一次)|(再(?:滚动?|滑动?|划动?)一?点儿?)$")
 _ZH_PAINT_LEAD = re.compile(
     r"^(?:(?:在|用|打开|启动)\s*(?:一下|我的)?\s*)?(?:windows\s*)?(?:画图|画板)"
@@ -1010,6 +1063,20 @@ def _match_zh(text: str) -> Intent | None:
     if low_s in _ZH_OPEN_EXACT:
         return Intent("open", text=_ZH_SITE_URLS.get(low_s, s))
 
+    m = _ZH_TIMED_SCROLL.match(s)
+    if m:
+        secs = _parse_zh_duration_s(m.group("dur"))
+        if secs is not None and 1.0 <= secs <= 120.0:
+            sign = 1 if m.group("dir") == "下" else -1
+            if m.group("slow"):
+                step_ms, dy = 500, sign * 120
+            elif m.group("fast"):
+                step_ms, dy = 300, sign * 360
+            else:
+                step_ms, dy = 500, sign * 240
+            count = max(1, int(round(secs * 1000.0 / step_ms)))
+            return Intent("timed_scroll", dy=dy, count=count, duration_ms=int(round(secs * 1000.0)))
+
     m = _ZH_SCROLL.match(s)
     if m:
         sign = 1 if m.group(1) == "下" else -1
@@ -1270,6 +1337,21 @@ def match(text: str, *, last_scroll: tuple[float, int, int] | None = None, now: 
             return None
         return Intent("open", text=name)
 
+    m = _EN_TIMED_SCROLL.match(low)
+    if m:
+        val = float(m.group("dur"))
+        secs = val * 60.0 if m.group("unit").lower().startswith("m") else val
+        if 1.0 <= secs <= 120.0:
+            sign = 1 if m.group("dir").lower() == "down" else -1
+            if m.group("slow"):
+                step_ms, dy = 500, sign * 120
+            elif m.group("fast"):
+                step_ms, dy = 300, sign * 360
+            else:
+                step_ms, dy = 500, sign * 240
+            count = max(1, int(round(secs * 1000.0 / step_ms)))
+            return Intent("timed_scroll", dy=dy, count=count, duration_ms=int(round(secs * 1000.0)))
+
     m = _SCROLL.match(low)
     if m:
         sign = 1 if m.group(1) == "down" else -1
@@ -1344,6 +1426,15 @@ def plan(intent: Intent, width: int, height: int, pointer: tuple[int, int] | Non
     k = intent.kind
     if k == "scroll":
         return [f"scroll {x} {y} {intent.dx} {intent.dy}"]
+    if k == "timed_scroll":
+        count = max(1, intent.count)
+        step_ms = max(100, int(round(intent.duration_ms / count))) if intent.duration_ms else 500
+        out: list[str] = []
+        for i in range(count):
+            out.append(f"scroll {x} {y} {intent.dx} {intent.dy}")
+            if i < count - 1:
+                out.append(f"wait {step_ms}")
+        return out
     if k == "repeat":
         return [f"scroll {x} {y} {_scaled(intent.dx, intent.scale)} {_scaled(intent.dy, intent.scale)}"]
     if k == "press":

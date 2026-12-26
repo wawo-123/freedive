@@ -391,6 +391,7 @@ class Brain:
         self._turn_start_jpeg: bytes | None = None
         self._prev_sent_jpeg: bytes | None = None
         self._before_action_frame: Frame | None = None
+        self._task_start_t: float | None = None
         self._turn_start_table_id: str = ""
         self._start_open_windows: tuple[str, ...] = ()
         self._turn_alt_f4_sent: bool = False
@@ -1018,6 +1019,9 @@ class Brain:
         )
         if self.cfg.video_edit and self.transcript:
             context += "\nCurrent task updates from the user (latest takes priority): " + " | ".join(self.transcript)
+        if self._task_start_t is not None and not self.cfg.guide:
+            elapsed_s = max(0.0, self.clock.now() - self._task_start_t)
+            context += f"\nElapsed since task started: {elapsed_s:.1f}s."
         self._turn_start_table_id = table.table if table else ""
         self._turn_alt_f4_sent = False
         if table and table.open_windows:
@@ -1591,6 +1595,7 @@ class Brain:
         self._prev_turn_mutated = False
         self._prev_turn_waited = False
         start = self.clock.now()
+        self._task_start_t = start
         if self.tasks.active() is None:
             self.tasks.add(task, activate=True)
         first = await self.ring.wait_first(timeout=5.0)

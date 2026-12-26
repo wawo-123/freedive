@@ -206,3 +206,26 @@ def test_taskmgr_aliases_and_client_re_import():
     assert resolve_target("性能监视器") is not None
     assert resolve_target("服务") is not None
     assert _close_targets_arrived("关闭进程管理器", ["任务管理器", "Antigravity"], ["Antigravity"]) == ["taskmgr"]
+
+
+def test_timed_scroll_and_elapsed_clock():
+    from freedive import instant
+
+    it = instant.match("慢慢往下滑动，滑个30秒。")
+    assert it is not None and it.kind == "timed_scroll"
+    assert it.dy == 120 and it.duration_ms == 30000 and it.count == 60
+    lines = instant.plan(it, 1280, 720, (600, 400))
+    assert lines[0] == "scroll 600 400 0 120"
+    assert lines[1] == "wait 500"
+    assert len(lines) == 119
+
+    it_half = instant.match("往上划半分钟")
+    assert it_half is not None and it_half.kind == "timed_scroll" and it_half.dy < 0 and it_half.duration_ms == 30000
+
+    it_en = instant.match("scroll down slowly for 10 seconds")
+    assert it_en is not None and it_en.kind == "timed_scroll" and it_en.duration_ms == 10000
+
+    brain, provider, _b, _ = make(['done "ok"\n'], max_turns=2, early_done_threshold=None, verify_done=False)
+    res = asyncio.run(brain.run("等几秒再结束"))
+    assert res.status == "done"
+    assert "Elapsed since task started:" in provider.calls[0]["messages"][1].content
