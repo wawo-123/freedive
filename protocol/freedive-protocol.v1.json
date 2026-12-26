@@ -35,7 +35,7 @@
       "properties": {
         "type": {"enum": [
           "session.create", "input.text.append", "input.audio.end", "computer.command.results", "computer.input.nack",
-          "task.activate", "task.dismiss", "task.finish", "confirm.reply", "client.state", "media.frame.meta",
+          "task.activate", "task.dismiss", "task.finish", "task.enqueue", "confirm.reply", "client.state", "media.frame.meta",
           "live.start", "live.stop", "ax.result", "ax.elements", "voice.screens.clear",
           "session.created", "computer.label.updated", "computer.commands", "computer.safety.started",
           "computer.safety.finished", "confirm.request", "ink.draw", "say", "task.updated", "clock.report", "error",
@@ -54,6 +54,7 @@
         {"if": {"properties": {"type": {"const": "computer.command.results"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/CommandResults"}}}},
         {"if": {"properties": {"type": {"const": "computer.input.nack"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/InputNack"}}}},
         {"if": {"properties": {"type": {"enum": ["task.activate", "task.dismiss", "task.finish"]}}}, "then": {"properties": {"data": {"$ref": "#/$defs/TaskAction"}}}},
+        {"if": {"properties": {"type": {"const": "task.enqueue"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/TaskEnqueue"}}}},
         {"if": {"properties": {"type": {"const": "confirm.reply"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/ConfirmReply"}}}},
         {"if": {"properties": {"type": {"const": "client.state"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/ClientState"}}}},
         {"if": {"properties": {"type": {"const": "media.frame.meta"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/FrameMeta"}}}},
@@ -198,6 +199,15 @@
       "type": "object", "required": ["task_id"], "additionalProperties": false,
       "properties": {"task_id": {"type": ["integer", "string"]}},
       "examples": [{"task_id": 1}]
+    },
+    "TaskEnqueue": {
+      "x-events": ["task.enqueue"], "x-direction": "client-to-brain",
+      "type": "object", "required": ["text"], "additionalProperties": false,
+      "properties": {
+        "text": {"type": "string"},
+        "mode": {"type": ["string", "null"]}
+      },
+      "examples": [{"text": "open notepad", "mode": "drive"}]
     },
     "ConfirmReply": {
       "x-events": ["confirm.reply"], "x-direction": "client-to-brain", "x-swift": "ConfirmReply",
@@ -376,7 +386,11 @@
     "Say": {
       "x-events": ["say"], "x-direction": "brain-to-client", "x-swift": "SayEvent",
       "type": "object", "required": ["text"], "additionalProperties": false,
-      "properties": {"text": {"type": "string"}},
+      "properties": {
+        "text": {"type": "string"},
+        "task_id": {"type": ["integer", "string"]},
+        "parallel": {"type": "boolean"}
+      },
       "examples": [{"text": "This is a dry run."}]
     },
     "TaskUpdated": {

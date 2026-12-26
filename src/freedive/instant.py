@@ -1059,7 +1059,10 @@ def paint_in_paint_app(text: str) -> str:
 
 def self_ui_action(text: str) -> str:
     """Detect requests to open Freedive's own UI (hidden from capture via WDA_EXCLUDEFROMCAPTURE)."""
-    s = re.sub(r"[\s，。！？、,.!?]", "", (text or "").lower())
+    raw = (text or "").strip()
+    if raw.endswith(("?", "？", "吗", "吗。")) or re.match(r"^(?:怎么|如何|为什么|为啥|在哪|哪里)", raw):
+        return ""
+    s = re.sub(r"[\s，。！？、,.!?]", "", raw.lower())
     if not s or not re.search(r"(?:打开|展开|调出|显示|进入|切到|切换到|看下|看一下)", s):
         return ""
     if re.search(r"(?:windows|win|系统|蓝牙|wifi|网络|显示|声音|电源|edge|chrome|浏览器|记事本|画图)", s):
@@ -1082,8 +1085,16 @@ def screen_annotation(text: str) -> str:
     screen = re.search(r"屏幕|桌面|界面|网页|页面|窗口|图中|图上", s)
     widget = re.search(r"按钮|按键|图标|选项|菜单|开关|输入框|搜索框|工具栏|入口|位置|标签页", s)
     if screen and (
-        re.search(r"(?:写|画|绘制|标|标注|标记|贴|显示)(?:直接)?(?:在|到).{0,12}(?:屏幕|界面|页面|图)", s)
-        or re.search(r"(?:在|往|到).{0,18}(?:屏幕|界面|页面).{0,8}(?:直接)?(?:画|绘制|写|标|标注)", s)
+        re.search(r"(?:画|绘制|标|标注|标记|贴|显示)(?:直接)?(?:在|到).{0,12}(?:屏幕|界面|页面|图)", s)
+        or re.search(r"(?:在|往|到).{0,18}(?:屏幕|界面|页面).{0,8}(?:直接)?(?:画|绘制|标|标注)", s)
+        or (
+            "屏幕" in s
+            and not re.search(r"代码|评论|回复|邮件|文章|作文|笔记|文档|日记|脚本|函数|标题|简介", s)
+            and (
+                re.search(r"写(?:直接)?(?:在|到).{0,12}屏幕", s)
+                or re.search(r"(?:在|往|到).{0,18}屏幕.{0,8}(?:直接)?写", s)
+            )
+        )
     ):
         if re.search(r"爱心|心形|红心|桃心|\bheart\b", s):
             return "heart"

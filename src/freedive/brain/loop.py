@@ -285,6 +285,10 @@ class Brain:
         self._last_action_t: float | None = None
         self._opened_targets: set[str] = set()
         self._opened_sites: set[str] = set()
+        self._last_typed_text: str | None = None
+        self._last_typed_click: tuple[float, float] | None = None
+        self._last_click_pos: tuple[float, float] | None = None
+        self._alt_f4_count = 0
         self._turn_waited = False
         self._prev_turn_mutated = False
         self._prev_turn_waited = False

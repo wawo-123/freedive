@@ -729,8 +729,9 @@ class Session:
             raise ValueError("empty task")
         self.validate_mode(mode or self.mode)
         # Decompose compound utterances into sequential GUI subtasks + concurrent read-only Q&A subtasks.
+        cfg_provider = getattr(getattr(self, "cfg", None), "provider", None)
         if (key is None and not editor and not routine and not context
-                and provider is None and not scripted(self.cfg.provider)):
+                and provider is None and cfg_provider and not scripted(cfg_provider)):
             subtasks = split_tasks(text)
             if len(subtasks) > 1:
                 self.chain_results.clear()

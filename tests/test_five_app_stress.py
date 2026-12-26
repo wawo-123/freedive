@@ -210,3 +210,9 @@ def test_switch_to_app_instant_route():
     prv = instant.match("切换到上一个标签页")
     assert prv is not None and prv.kind == "press" and prv.keys == ("control", "shift", "tab")
     assert instant.match("切换到深色模式") is None
+    # Regression guards: real page editing/coding must NOT be hijacked into read-only overlay
+    assert instant.screen_annotation("在这个页面写一段Python代码") == ""
+    assert instant.screen_annotation("在页面上写一个评论") == ""
+    assert instant.screen_annotation("把正方形 ABCD 的面积标注在屏幕上。") == "label"
+    assert instant.screen_annotation("哎，我需要你，就是把这个值写在屏幕上。") == "label"
+    assert instant.self_ui_action("怎么打开你自己的设置？") == ""
