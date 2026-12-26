@@ -2579,6 +2579,22 @@ class FreefallWindowsClient:
 
         if bound and cmd.verb in ("open", "paint", "hold", "task"):
             return {"cmd_id": cmd_id, "ok": False, "error": "请在剪辑窗口内操作"}
+        if cmd.verb == "close":
+            target = str(cmd.args.get("text", ""))
+            if mode == "guide":
+                return {"cmd_id": cmd_id, "ok": False, "error": "Guide mode refuses acting commands"}
+            if mode == "dry-run":
+                self.cb.on_log("dry-run", f"{line} -> would close {target!r}")
+                return {"cmd_id": cmd_id, "ok": True}
+            from ..act.win_close import close_target
+            task_text = self._last_task_text or ""
+            allow_prot = bool(re.search(r"\b(antigravity|freedive|freefall)\b|反重力", task_text, re.I))
+            ok, msg = await asyncio.to_thread(close_target, target, allow_protected=allow_prot)
+            self.cb.on_log("act" if ok else "error", f"{line} -> {msg}")
+            self._last_uia_t = 0.0
+            if self._capture_now is not None:
+                self._capture_now.set()
+            return {"cmd_id": cmd_id, "ok": ok, **({} if ok else {"error": msg})}
         if cmd.verb == "open":
             target = str(cmd.args.get("text", ""))
             key = open_target_key(target)

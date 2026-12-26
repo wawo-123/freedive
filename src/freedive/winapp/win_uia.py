@@ -102,6 +102,47 @@ def _same_process_popups(main_hwnd: int, main_pid: int) -> list[int]:
     return out
 
 
+def list_open_windows(limit: int = 16) -> list[str]:
+    """Return visible titled top-level window names on the desktop (fast Win32 EnumWindows, ~1ms)."""
+    if os.name != "nt":
+        return []
+    u = ctypes.windll.user32
+    items: list[str] = []
+    seen: set[str] = set()
+    WNDENUMPROC = ctypes.WINFUNCTYPE(ctypes.wintypes.BOOL, ctypes.wintypes.HWND, ctypes.wintypes.LPARAM)
+
+    def _cb(h, _lp):
+        if len(items) >= limit:
+            return False
+        ih = int(h)
+        if not u.IsWindowVisible(ih) or u.IsIconic(ih):
+            return True
+        if _window_pid(ih) == _OWN_PID:
+            return True
+        n_len = u.GetWindowTextLengthW(ih)
+        if n_len <= 0:
+            return True
+        r = ctypes.wintypes.RECT()
+        if not u.GetWindowRect(ih, ctypes.byref(r)):
+            return True
+        if (r.right - r.left) < 160 or (r.bottom - r.top) < 100:
+            return True
+        tbuf = ctypes.create_unicode_buffer(n_len + 1)
+        u.GetWindowTextW(ih, tbuf, n_len + 1)
+        title = tbuf.value.strip().replace("\u200b", "")[:80]
+        if not title or title in seen or title in ("Program Manager", "Windows Input Experience", "Windows 输入体验", "NVIDIA GeForce Overlay"):
+            return True
+        seen.add(title)
+        items.append(title)
+        return True
+
+    try:
+        u.EnumWindows(WNDENUMPROC(_cb), 0)
+    except Exception:
+        pass
+    return items
+
+
 class WindowsUIASnapshot:
     """Thread-safe holder for the latest UIA element table of the active foreground window."""
 
@@ -413,6 +454,9 @@ class WindowsUIASnapshot:
             payload["window_title"] = win_title
         if win_class:
             payload["window_class"] = win_class
+        open_wins = list_open_windows()
+        if open_wins:
+            payload["open_windows"] = open_wins
         return payload
 
     @staticmethod

@@ -36,7 +36,7 @@ from .act.keys import MODIFIERS, normalize_key, parse_combo
 INK_VERBS = {"circle", "heart", "star", "arrow", "highlight", "clear"}
 VERBS = {
     "move", "click", "rclick", "double", "drag", "stroke", "paint", "scroll", "type", "press", "hold", "release",
-    "wait", "inspect", "say", "done", "task", "note", "point", "focus", "open", "ink",
+    "wait", "inspect", "say", "done", "task", "note", "point", "focus", "open", "close", "ink",
 } | INK_VERBS
 VERB_ALIASES = {
     "doubleclick": "double", "double_click": "double", "dblclick": "double",
@@ -49,7 +49,7 @@ VERB_ALIASES = {
 # Element commands (internal verbs; the wire line is `press #N`, `rclick #N`,
 # `type #N "..."`, `focus #N`). They act on an accessibility element by its id in the table.
 ELEMENT_VERBS = {"el_press", "el_rclick", "el_type", "el_focus"}
-MUTATING = {"click", "double", "drag", "stroke", "paint", "type", "press", "hold", "scroll", "open"} | ELEMENT_VERBS
+MUTATING = {"click", "double", "drag", "stroke", "paint", "type", "press", "hold", "scroll", "open", "close"} | ELEMENT_VERBS
 POINTER = {"move", "click", "double", "drag", "stroke", "scroll", "inspect"}
 # Guide mode shows, it never acts: `point X Y` (point_at), `point #N`
 # (el_point) and ink only draw on the client's overlay.
@@ -62,7 +62,7 @@ COORD_VERBS = POINTER | {"point_at", "circle", "heart", "star", "arrow", "highli
 # refused in code (brain and client), so a verb added later is refused until
 # it is listed here.
 GUIDE_VERBS = {"say", "done", "note", "task", "wait", "inspect"} | SHOW_VERBS
-STRING_VERBS = {"type", "say", "done", "note", "point", "open", "paint"}
+STRING_VERBS = {"type", "say", "done", "note", "point", "open", "close", "paint"}
 MAX_WAIT_MS = 10_000
 MAX_TYPE_CHARS = 2_000
 MAX_POINT_CHARS = 200
@@ -420,7 +420,7 @@ def parse_line(line: str, *, width: int | None = None, height: int | None = None
             return bad(f"type text longer than {MAX_TYPE_CHARS} chars")
         if verb == "point" and not (text.strip() and len(text) <= MAX_POINT_CHARS and text.isprintable()):
             return bad(f"point needs one short instruction (1-{MAX_POINT_CHARS} printable chars)")
-        if verb in ("open", "paint"):
+        if verb in ("open", "close", "paint"):
             limit = MAX_PAINT_CHARS if verb == "paint" else MAX_OPEN_CHARS
             if not (text.strip() and len(text) <= limit and text.isprintable()):
                 return bad(f"{verb} needs text (1-{limit} printable chars)")

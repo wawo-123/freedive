@@ -54,6 +54,7 @@ class ElementTable:
     elements: dict[int, dict]
     truncated: bool = False
     window_title: str = ""
+    open_windows: tuple[str, ...] = ()
     t: float = field(default_factory=time.monotonic)
 
     def get(self, n: int) -> dict | None:
@@ -145,10 +146,15 @@ def parse_table(data: dict) -> ElementTable:
             break
     capped = len(out) >= MAX_ELEMENTS and len(els) > len(out)
     win_title = _clean_text(data.get("window_title")) or ""
+    raw_wins = data.get("open_windows")
+    open_wins: tuple[str, ...] = ()
+    if isinstance(raw_wins, list):
+        open_wins = tuple(w for x in raw_wins[:20] if (w := _clean_text(x)))
     return ElementTable(
         table, seq, w, h, out,
         truncated=data.get("truncated") is True or capped,
         window_title=win_title[:140],
+        open_windows=open_wins,
     )
 
 

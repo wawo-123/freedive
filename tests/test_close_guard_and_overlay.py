@@ -165,3 +165,29 @@ def test_split_tasks_multi_app_chains():
     assert len(single) == 1
     pair = split_tasks("打开计算器算12*15，顺便打开记事本记下结果")
     assert len(pair) == 2 and pair[1].depends_on_prev is True
+
+
+def test_close_command_grammar_and_protected_guard():
+    from freedive.act.win_close import close_target
+    from freedive.commands import MUTATING, parse_line
+    from freedive.brain.loop import _close_targets_arrived
+
+    cmd = parse_line('close "Notepad"')
+    assert cmd is not None and cmd.verb == "close" and cmd.args["text"] == "Notepad"
+    assert "close" in MUTATING
+
+    ok, msg = close_target("Antigravity")
+    assert ok is False and "受保护" in msg
+
+    assert _close_targets_arrived(
+        "把这个新建的两个记事本都关掉。", ["*a - Notepad", "Antigravity"], ["Antigravity"]
+    ) == ["notepad"]
+    assert _close_targets_arrived(
+        "关闭计算器和记事本。", ["计算器", "*a - Notepad", "Antigravity"], ["Antigravity"]
+    ) == ["notepad", "calculator"]
+
+    brain, _p, _b, _ = make(['close "Antigravity"\n', 'done "ok"\n'], max_turns=2, early_done_threshold=None, verify_done=False)
+    brain.cfg.dry_run = False
+    res = asyncio.run(brain.run("关闭计算器和记事本。"))
+    assert res.status == "done"
+    assert any("blocked: close safety guard" in c for c in brain.confirmed)

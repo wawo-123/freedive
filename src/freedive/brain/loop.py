@@ -82,6 +82,78 @@ _SITE_HOME_TITLE_RE = re.compile(
 _VIDEO_WATCH_TITLE_RE = re.compile(r"_哔哩哔哩_bilibili|\s-\s*YouTube$", re.I)
 _ORDINAL_VIDEO_TASK_RE = re.compile(r"(?:点开|打开|播放).{0,6}第?[一二三四五六七八九十\d]+[个条].{0,6}视频")
 
+_CLOSE_APP_TOKENS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("notepad", ("记事本", "notepad")),
+    ("calculator", ("计算器", "calculator", "calc")),
+    ("paint", ("画图", "mspaint", "paint")),
+    ("edge", ("edge", "微软浏览器", "浏览器")),
+    ("chrome", ("chrome", "谷歌浏览器")),
+    ("wechat", ("微信", "wechat")),
+    ("explorer", ("资源管理器", "文件资源管理器", "explorer")),
+    ("vscode", ("vscode", "visual studio code")),
+    ("word", ("word",)),
+    ("excel", ("excel",)),
+    ("powerpoint", ("ppt", "powerpoint")),
+    ("powershell", ("powershell", "终端", "terminal")),
+)
+_PURE_CLOSE_RE = re.compile(r"关闭|关掉|关上|退出", re.I)
+_CLOSE_FOLLOWUP_RE = re.compile(r"打开|启动|新建(?!的)|搜索|输入|打字|画一|计算\d|算一下|点击|点赞|评论|复制|粘贴|然后再?打开", re.I)
+
+
+def _live_foreground_title() -> str:
+    if sys.platform != "win32":
+        return ""
+    try:
+        import ctypes
+        u = ctypes.windll.user32
+        h = int(u.GetForegroundWindow() or 0)
+        if not h:
+            return ""
+        n = u.GetWindowTextLengthW(h)
+        if n <= 0:
+            return ""
+        b = ctypes.create_unicode_buffer(n + 1)
+        u.GetWindowTextW(h, b, n + 1)
+        return b.value.strip()
+    except Exception:
+        return ""
+
+
+def _named_close_targets(task: str) -> list[tuple[str, tuple[str, ...]]]:
+    t = (task or "").strip().lower()
+    if not t or not _PURE_CLOSE_RE.search(t) or _CLOSE_FOLLOWUP_RE.search(t):
+        return []
+    # Never auto-complete in-app tab/menu close tasks via window-list matching.
+    if re.search(r"标签|tab|菜单|弹窗|通知|广告|历史", t, re.I):
+        return []
+    matched: list[tuple[str, tuple[str, ...]]] = []
+    for key, aliases in _CLOSE_APP_TOKENS:
+        if any(a in t for a in aliases):
+            matched.append((key, aliases))
+    return matched
+
+
+def _close_targets_arrived(
+    task: str,
+    start_windows: tuple[str, ...] | list[str],
+    cur_windows: tuple[str, ...] | list[str],
+) -> list[str] | None:
+    """Return closed app keys when a pure close-app task removed all requested apps from open windows."""
+    targets = _named_close_targets(task)
+    if not targets or not start_windows:
+        return None
+    s_low = [w.lower() for w in start_windows]
+    c_low = [w.lower() for w in cur_windows]
+    had_any = False
+    for _key, aliases in targets:
+        if any(any(a in w for a in aliases) for w in s_low):
+            had_any = True
+        if any(any(a in w for a in aliases) for w in c_low):
+            return None
+    if not had_any:
+        return None
+    return [k for k, _ in targets]
+
 
 def _media_open_arrived(task: str, start_title: str, cur_title: str) -> bool:
     """True when a pure click-to-open media task already navigated to a matching window/tab title."""
@@ -317,6 +389,8 @@ class Brain:
         self._turn_start_jpeg: bytes | None = None
         self._prev_sent_jpeg: bytes | None = None
         self._turn_start_table_id: str = ""
+        self._start_open_windows: tuple[str, ...] = ()
+        self._turn_alt_f4_sent: bool = False
         self._pending_steers: list[str] = []
         self._steer_interrupt: bool = False
 
@@ -578,16 +652,37 @@ class Brain:
                     )
                 self._finish_timing(timing)
                 return
-        # Safety guard against closing unrelated foreground windows with alt+f4:
+        if not self.cfg.guide and cmd.verb == "close":
+            target_name = str(cmd.args.get("text") or "")
+            if _PROTECTED_CLOSE_APPS.search(target_name) and not _PROTECTED_CLOSE_APPS.search(self.task or ""):
+                timing.dispatched_t = self.clock.now()
+                timing.extra["verdict"] = "deny_close_guard"
+                self.confirmed.append(f"{cmd.as_written} (blocked: close safety guard)")
+                self.feedback.append(f"Blocked close {target_name!r}: the user did not ask to close it.")
+                self._finish_timing(timing)
+                return
         # 1) Never allow alt+f4 on a save-dialog reply ("不要保存"/"不保存").
         # 2) Never allow alt+f4 to close Antigravity/Freedive unless explicitly named.
         # 3) Never allow a second alt+f4 in the same task unless multi-close was asked.
         if not self.cfg.guide and cmd.verb == "press":
             keys_lc = {str(k).lower() for k in (cmd.args.get("keys") or ())}
             if {"alt", "f4"} <= keys_lc or {"option", "f4"} <= keys_lc:
-                win_now = (self.table.window_title if self.table and self.table.window_title else "") or self.active_window_title()
+                reported_win = (
+                    (self.table.window_title if self.table and self.table.window_title else "")
+                    or self.active_window_title()
+                )
+                win_now = (
+                    _live_foreground_title()
+                    if (not reported_win or self._turn_dispatched > 1)
+                    else reported_win
+                )
                 block_reason = ""
-                if _DIALOG_ONLY_TASK.match((self.task or "").strip()):
+                if self._turn_alt_f4_sent:
+                    block_reason = (
+                        "Blocked a second alt+f4 in the same turn: wait for the next frame and check "
+                        "Open windows on desktop before closing another window."
+                    )
+                elif _DIALOG_ONLY_TASK.match((self.task or "").strip()):
                     block_reason = (
                         "Blocked alt+f4 on a dialog-response task: only click or press the dialog button "
                         "(e.g. 不保存 / 保存 / 取消), do NOT close the window behind it."
@@ -649,6 +744,7 @@ class Brain:
                 keys = {str(k).lower() for k in (cmd.args.get("keys") or ())}
                 if {"alt", "f4"} <= keys or {"option", "f4"} <= keys:
                     self._alt_f4_count = getattr(self, "_alt_f4_count", 0) + 1
+                    self._turn_alt_f4_sent = True
                 has_mod = bool(keys & {"control", "ctrl", "cmd", "alt"})
                 reset_keys = {"backspace", "delete", "escape"}
                 if not self._in_editor_window():
@@ -920,6 +1016,24 @@ class Brain:
         if self.cfg.video_edit and self.transcript:
             context += "\nCurrent task updates from the user (latest takes priority): " + " | ".join(self.transcript)
         self._turn_start_table_id = table.table if table else ""
+        self._turn_alt_f4_sent = False
+        if table and table.open_windows:
+            if not self._start_open_windows:
+                self._start_open_windows = table.open_windows
+            context += "\nOpen windows on desktop: " + " | ".join(table.open_windows[:16])
+        if (
+            turn > 1
+            and not self.cfg.guide
+            and not self.cfg.video_edit
+            and self._start_open_windows
+            and table
+            and table.open_windows
+        ):
+            closed = _close_targets_arrived(self.task, self._start_open_windows, table.open_windows)
+            if closed:
+                self._done_summary = f"已关闭：{', '.join(closed)}"
+                self._log("close_targets_arrived", turn=turn, closed=closed)
+                return 0, True
         game = self._playing_game()
         if table and table.elements:
             popup_items = sum(1 for el in table.elements.values() if el.get("role") == "AXMenuItem")
@@ -1419,6 +1533,8 @@ class Brain:
         self._last_action_t = None
         self._prev_sent_jpeg = None
         self._turn_start_table_id = ""
+        self._start_open_windows = ()
+        self._turn_alt_f4_sent = False
         self._opened_targets.clear()
         self._opened_sites.clear()
         start_window_title = (self.table.window_title if self.table and self.table.window_title else "") or self.active_window_title()
@@ -1643,6 +1759,20 @@ class Brain:
                         result.summary = f"已打开目标页面：{cur_title[:80]}"
                         self._log("media_open_arrived", turn=turn, title=cur_title[:120])
                         break
+                    cur_wins = ()
+                    latest_el = getattr(self.elements, "latest", None) if self.elements is not None else None
+                    if latest_el is not None and getattr(latest_el, "open_windows", ()):
+                        cur_wins = latest_el.open_windows
+                    elif sys.platform == "win32" and self._start_open_windows:
+                        from ..winapp.win_uia import list_open_windows
+                        cur_wins = tuple(list_open_windows())
+                    if not self.cfg.video_edit and cur_wins:
+                        closed = _close_targets_arrived(task, self._start_open_windows, cur_wins)
+                        if closed:
+                            result.status = "done"
+                            result.summary = f"已关闭：{', '.join(closed)}"
+                            self._log("close_targets_arrived", turn=turn, closed=closed)
+                            break
                     newest = fresh_frame or self.ring.newest()
                 else:
                     newest = self.ring.newest()
