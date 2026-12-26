@@ -103,3 +103,15 @@ def test_close_browser_tabs_invalid_scope_and_patterns():
     assert "关闭其他标签页" in utilities._TAB_MENU_PATTERNS["other"]
     assert "关闭下方标签页" in utilities._TAB_MENU_PATTERNS["right"]
     assert "关闭上方标签页" in utilities._TAB_MENU_PATTERNS["left"]
+
+
+def test_question_mode_does_not_hijack_action_followups():
+    from freedive import instant
+
+    assert instant.question_mode("我说不保不保存，你没听到吗？") == ""
+    assert instant.question_mode("哎，你自己关不掉吗？") == ""
+    assert instant.question_mode("怎么没关掉？") == ""
+    assert instant.question_mode("为什么打不开这个窗口？") == ""
+    # Genuine static questions still route to Q&A
+    assert instant.question_mode("这道题怎么解？") == "screen_qa"
+    assert instant.question_mode("屏幕上这个报错是什么意思？") == "screen_qa"

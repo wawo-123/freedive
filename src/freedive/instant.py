@@ -738,6 +738,17 @@ def question_mode(text: str) -> str:
         return ""
     if re.match(r"^(?:open|click|double|right|drag|scroll|type|press|draw|paint|save|delete|close|search|find|run|launch)\b", s, re.I):
         return ""
+    # Actionable follow-ups, save-dialog replies, and complaints about a failed action
+    # must go to the desktop planner (not read-only Q&A / Guide mode).
+    if re.search(
+        r"不保?保存|不要保存|别保存|关不掉|没关掉|关不了|打不开|点不了|点不到|没点到|没反应|你没听到|没听到吗|"
+        r"你自己.{0,6}(?:关|点|开|做|按|改|删|写)|"
+        r"你能不能.{0,6}(?:关|点|开|做|按|改|删)|"
+        r"帮我.{0,4}(?:关|点|开|按|删|改)",
+        s,
+        re.I,
+    ):
+        return ""
     is_q = (
         s.endswith(("?", "？", "吗", "吗。", "呢", "呢。"))
         or bool(re.search(

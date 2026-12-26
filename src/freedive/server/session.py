@@ -847,6 +847,7 @@ class Session:
                         "Screen Q&A requested. Inspect the attached screenshot (use `inspect X Y W H` first if text/code/errors are small). "
                         "Answer clearly and directly in the user's language with `say \"...\"`, and optionally use `point`/`highlight`/`arrow` to indicate the relevant area. "
                         "Never click, type, or claim details that are not visible."
+                        + (" Note: you are in Drive mode and can operate the desktop — never claim you can only point." if (mode or self.mode) == "drive" else "")
                     )
                 else:
                     b.hints.append(
