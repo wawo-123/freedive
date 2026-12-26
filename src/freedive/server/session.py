@@ -873,6 +873,11 @@ class Session:
                     "For an arrow use arrow X1 Y1 X2 Y2 \"label\" with the TIP at the target. "
                     "If not visible, say so without guessing."
                 )
+            elif not qa_kind and self.guide_history:
+                # Preserve recent Q&A context for Drive-mode follow-ups ("我要让你干这个事情", "去做吧").
+                b.hints.append("Recent conversation in this session (context only; execute the user's new request if they refer to '这个事情'/'它'/'刚才'):\n" + "\n".join(
+                    f"- User: {q!r}; Assistant: {a[:200]}" for q, a in self.guide_history[-2:]
+                ))
             if isinstance(context, str) and context.strip():
                 self.fresh_after = self.clock.now()
                 # A saved task is context for the new turn. The client still

@@ -112,6 +112,8 @@ def test_question_mode_does_not_hijack_action_followups():
     assert instant.question_mode("哎，你自己关不掉吗？") == ""
     assert instant.question_mode("怎么没关掉？") == ""
     assert instant.question_mode("为什么打不开这个窗口？") == ""
+    assert instant.question_mode("如何打开记事本？记录一下三分钟后我要出发。") == ""
+    assert instant.question_mode("你在开玩笑吗？我要让你干这个事情。") == ""
     # Genuine static questions still route to Q&A
     assert instant.question_mode("这道题怎么解？") == "screen_qa"
     assert instant.question_mode("屏幕上这个报错是什么意思？") == "screen_qa"

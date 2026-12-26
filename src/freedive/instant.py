@@ -795,11 +795,24 @@ def question_mode(text: str) -> str:
     # must go to the desktop planner (not read-only Q&A / Guide mode).
     if re.search(
         r"不保?保存|不要保存|别保存|关不掉|没关掉|关不了|打不开|点不了|点不到|没点到|没反应|你没听到|没听到吗|"
+        r"我要让你(?:干|做|执行|帮)|我是让你(?:干|做|执行)|不是问你|你在开玩笑|帮我干这个|去执行|按刚才说的|照着做|"
         r"你自己.{0,6}(?:关|点|开|做|按|改|删|写)|"
         r"你能不能.{0,6}(?:关|点|开|做|按|改|删)|"
         r"帮我.{0,4}(?:关|点|开|按|删|改)",
         s,
         re.I,
+    ):
+        return ""
+    # Multi-clause utterances where a later clause is a concrete desktop command
+    # (e.g. "如何打开记事本？记录一下三分钟后我要出发。") must execute, not just answer.
+    clauses = [c.strip() for c in re.split(r"[？?。！!;；]+", s) if c.strip()]
+    if len(clauses) >= 2 and any(
+        re.match(
+            r"^(?:打开|启动|运行|关闭|关掉|记录一下|记录|记一下|记下|写一下|写下|输入|打字|点击|搜索|画|保存|删除|复制|粘贴|提交|发送|执行|去做|帮我做|干这个|做这个)",
+            c,
+            re.I,
+        )
+        for c in clauses[1:]
     ):
         return ""
     is_q = (
