@@ -115,6 +115,7 @@ class Session:
         self.last_scroll = None  # (brain clock, dx, dy) of the last scroll that ran: "again"
         self.editor = None
         self.edit_planner = None
+        self.active_brain = None
         self.edit_history = []
         self.confirming = None
         self.request_pointer = None  # {x, y} global points sent with the current request
@@ -456,6 +457,13 @@ class Session:
                 await self.stop()
                 if d.get("scope") == "escape":
                     await self.live_stop()  # Esc twice ends the live session too
+            case "run.steer":
+                steer_text = str(d.get("text") or "").strip()
+                b = self.active_brain
+                if steer_text and b is not None and self.job and not self.job.done() and b.steer(steer_text):
+                    await self.emit("computer.label.updated", label="Working", detail=f"已插话纠偏：{steer_text[:60]}")
+                elif steer_text:
+                    await self.emit("computer.label.updated", label="Listening", detail="当前无运行中任务，未追加纠偏")
             case "live.start":
                 await self.live_start(d.get("provider"))
             case "live.stop":
@@ -914,8 +922,13 @@ class Session:
                 if isinstance(b, SessionBrain):
                     b.executor.task_deadline = deadline
                     b.executor.task_config = b.cfg
+                self.active_brain = b
                 await self.fresh()
-                result = await b.run(t.title)
+                try:
+                    result = await b.run(t.title)
+                finally:
+                    if self.active_brain is b:
+                        self.active_brain = None
             self.edit_planner = None
             self.remember_edit(t, result, b)
             if b.cfg.guide:

@@ -37,6 +37,7 @@ from .guard import (
     simple_window_task,
 )
 from .prompt import build_context, system_prompt
+from .visual_reuse import check_frame_delta
 
 DEICTIC = re.compile(r"\b(this|that|these|those|here|there|it)\b", re.I)
 _REOPEN_INTENT = re.compile(
@@ -125,6 +126,8 @@ class BrainConfig:
     early_done_threshold: float | None = 0.8
     replan_check: bool | None = None  # default: on in live mode only
     replan_min_area: float = 0.02  # changes smaller than this share of the frame never trigger needs_replan
+    auto_roi_crop: bool = True  # attach zoomed crop of changed region when a small popup/menu/dialog updates
+    roi_max_area_ratio: float = 0.22
     show_events: bool = True
     # How the planner writes X Y: "auto" (the provider's convention), "pixels"
     # or "norm1000" (a 0-1000 grid, converted to the frame's pixels).
@@ -309,6 +312,10 @@ class Brain:
         self._paint_guard = PaintEditGuard()
         self._turn_drawn = 0
         self._turn_start_jpeg: bytes | None = None
+        self._prev_sent_jpeg: bytes | None = None
+        self._turn_start_table_id: str = ""
+        self._pending_steers: list[str] = []
+        self._steer_interrupt: bool = False
 
     # ------------------------------------------------------------------ utils
     def _log(self, type_: str, **fields) -> None:
@@ -321,6 +328,19 @@ class Brain:
         """Called from the input monitor (any thread) when the user takes over."""
         self.interrupted.set()
         self._log("interrupt", reason=reason)
+
+    def steer(self, text: str) -> bool:
+        """Full-duplex mid-task correction: keep confirmed progress and replan immediately."""
+        clean = (text or "").strip()
+        if not clean:
+            return False
+        self._pending_steers.append(clean)
+        self.transcript.append(clean)
+        self._done_summary = None
+        self._steer_interrupt = True
+        self.interrupted.set()
+        self._log("steer", text=clean[:300])
+        return True
 
     def add_utterance(self, text: str) -> None:
         """Final transcript. If the task started from a partial, upgrade it."""
@@ -896,16 +916,66 @@ class Brain:
         )
         if self.cfg.video_edit and self.transcript:
             context += "\nCurrent task updates from the user (latest takes priority): " + " | ".join(self.transcript)
+        self._turn_start_table_id = table.table if table else ""
+        game = self._playing_game()
+        if table and table.elements:
+            popup_items = sum(1 for el in table.elements.values() if el.get("role") == "AXMenuItem")
+            if popup_items > 0:
+                context += f"\nPopup menu open: {popup_items} menuitem elements are listed first at the top of the table."
+        roi_frames: list[Frame] = []
+        if (
+            turn > 1
+            and not game
+            and not self.cfg.guide
+            and self.provider.supports_images
+            and self._prev_sent_jpeg is not None
+        ):
+            delta = check_frame_delta(
+                self._prev_sent_jpeg,
+                frame.jpeg,
+                max_area_ratio=self.cfg.roi_max_area_ratio,
+                pad_px=24,
+            )
+            if delta.kind == "identical":
+                context += "\nScreen delta: visually unchanged (0.0%) since previous turn."
+            elif delta.kind == "crop" and self.cfg.auto_roi_crop and delta.jpeg:
+                ox, oy = delta.offset_x, delta.offset_y
+                cw = max(1, delta.orig_width)
+                ch = max(1, delta.orig_height)
+                # Compute crop box dimensions directly from JPEG header via Pillow only when needed.
+                try:
+                    from io import BytesIO
+                    from PIL import Image
+                    with Image.open(BytesIO(delta.jpeg)) as cim:
+                        crop_w, crop_h = cim.size
+                except Exception:
+                    crop_w = crop_h = 0
+                if crop_w >= 40 and crop_h >= 40:
+                    roi_frames.append(
+                        Frame(
+                            jpeg=delta.jpeg,
+                            width=crop_w,
+                            height=crop_h,
+                            seq=frame.seq,
+                            t=frame.t,
+                            meta={"roi": True, "offset_x": ox, "offset_y": oy},
+                        )
+                    )
+                    context += (
+                        f"\nScreen delta: {delta.area_ratio:.1%} changed in full-frame box "
+                        f"({ox},{oy})-({ox + crop_w},{oy + crop_h}); the last attached image zooms into "
+                        "that exact changed region (still emit full-frame pixel coords or #N IDs)."
+                    )
+        self._prev_sent_jpeg = frame.jpeg
         self.feedback = []
         if turn == 1 and self.speech_context and self.provider.supports_images:
             history, timeline = self.speech_context.for_turn(frame)
             frames = [*history, frame]
             context += timeline
-        images = list(frames) + self.extra_images
+        images = list(frames) + self.extra_images + roi_frames
         self.extra_images = []
         prompt = system_prompt(self.space, pointer=self.pointer is not None and not self.cfg.guide, elements=bool(table),
                                guide=self.cfg.guide)
-        game = self._playing_game()
         risky_modal = detect_risky_modal(table)
         if risky_modal and not self.cfg.guide:
             prompt += (f"\nSafety modal guard: A sensitive prompt ('{risky_modal}') appears visible on screen. "
@@ -1218,12 +1288,25 @@ class Brain:
         return rect[2] * rect[3] < self.cfg.replan_min_area * f.width * f.height
 
     async def _settle(self) -> None:
-        """Wait (bounded) until the screen shows a reaction to our last action."""
+        """Event-driven settle: return as soon as the UIA table or screen reacts to our action."""
         if self.cfg.dry_run:
             return
         if self._last_dispatch_t is not None:
             fast_verbs = {"click", "double", "press", "type", "scroll", "el_press", "el_rclick", "el_type"}
-            timeout = min(self.cfg.app_response_timeout_s, 0.22) if self._last_mutating_verb in fast_verbs else self.cfg.app_response_timeout_s
+            timeout = min(self.cfg.app_response_timeout_s, 0.28) if self._last_mutating_verb in fast_verbs else self.cfg.app_response_timeout_s
+            start_table = self._turn_start_table_id
+            start_jpeg = self._turn_start_jpeg
+            if self._last_mutating_verb in ("el_rclick", "el_press", "el_type", "click") and self.elements is not None:
+                deadline = time.monotonic() + timeout
+                while time.monotonic() < deadline:
+                    latest_t = getattr(self.elements, "latest", None)
+                    if latest_t is not None and latest_t.table != start_table:
+                        return
+                    newest = self.ring.newest() if hasattr(self.ring, "newest") else None
+                    if newest is not None and start_jpeg is not None and newest.jpeg != start_jpeg and newest.t > self._last_dispatch_t:
+                        return
+                    await asyncio.sleep(0.025)
+                return
             await self.ring.wait_change_after(self._last_dispatch_t, timeout)
         elif self._turn_verbs and self._turn_verbs <= {"wait", "note", "say"} and self._turn_start_jpeg is not None:
             # Avoid burning a full LLM round-trip sending the exact same unchanged screenshot after `wait`.
@@ -1331,6 +1414,8 @@ class Brain:
         self._alt_f4_count = 0
         self._last_action_cmd = ""
         self._last_action_t = None
+        self._prev_sent_jpeg = None
+        self._turn_start_table_id = ""
         self._opened_targets.clear()
         self._opened_sites.clear()
         start_window_title = (self.table.window_title if self.table and self.table.window_title else "") or self.active_window_title()
@@ -1369,13 +1454,24 @@ class Brain:
                 released = self.executor.release_all()
                 if released:
                     self.print(f"released held input: {' '.join(e.describe() for e in released)}")
-                self.print("interrupted: waiting for the user to be idle for 1.5 s")
-                while self.user_idle and self.user_idle() < 1.5 and not self.killswitch.stopped:
-                    await asyncio.sleep(0.1)
-                # A spoken correction ends the old stream. The loop clears the
-                # interrupt before the resumable planner observes the new frame.
-                self.interrupted.clear()
-                self.feedback.append("The user interrupted; re-check the screen before acting.")
+                if self._steer_interrupt and self._pending_steers:
+                    steers = self._pending_steers.copy()
+                    self._pending_steers.clear()
+                    self._steer_interrupt = False
+                    self.interrupted.clear()
+                    joined = " | ".join(steers)
+                    self.print(f"steer (keep confirmed progress, replan): {joined}")
+                    self.feedback.append(
+                        f"[USER STEER — prioritize this update, keep already-confirmed steps]: {joined}"
+                    )
+                else:
+                    self.print("interrupted: waiting for the user to be idle for 1.5 s")
+                    while self.user_idle and self.user_idle() < 1.5 and not self.killswitch.stopped:
+                        await asyncio.sleep(0.1)
+                    # A spoken correction ends the old stream. The loop clears the
+                    # interrupt before the resumable planner observes the new frame.
+                    self.interrupted.clear()
+                    self.feedback.append("The user interrupted; re-check the screen before acting.")
             turn += 1
             self._turn_retried_once = retried_turn == turn
             # _turn consumes feedback and inspect crops when building the prompt.

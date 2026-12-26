@@ -130,7 +130,7 @@ class WindowsUIASnapshot:
         win_title = ""
         win_class = ""
         t0 = time.monotonic()
-        hard_deadline = t0 + 0.90
+        hard_deadline = t0 + 0.45
 
         try:
             u = ctypes.windll.user32
@@ -358,8 +358,8 @@ class WindowsUIASnapshot:
                 if root_el is not None:
                     _walk_chrome(root_el, 0)
 
-                # 3. Shallow pass into DocumentControl if budget remains (web buttons/links/inputs).
-                doc_deadline = min(hard_deadline, t0 + 0.65)
+                # 3. Shallow pass into DocumentControl only if chrome pass stayed fast.
+                doc_deadline = min(hard_deadline, t0 + 0.30)
                 if doc_nodes and len(wire_elements) < max_elements and time.monotonic() < doc_deadline:
                     q = collections.deque((d, 0) for d in doc_nodes)
                     visited_doc = 0

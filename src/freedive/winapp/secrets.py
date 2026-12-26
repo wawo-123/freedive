@@ -173,7 +173,7 @@ class AppSettings:
     voice_captions: bool = True
     fast_dictation: bool = True
     voice_screens: bool = True
-    voice_prelook: bool = False
+    voice_prelook: bool = True
     compact_bar: bool = True
     default_browser: str = "auto"
     file_search_provider: str = "auto"  # auto | everything | explorer | local

@@ -61,6 +61,17 @@ PAINT_STALL_S = 20.0  # Windows input only. Model/review calls have separate dea
 
 
 
+_HARD_STOP_WORDS = ("急停", "停止", "停下", "停止当前任务", "立即停止操作", "算了", "取消", "别做了", "stop", "cancel", "abort")
+
+
+def _is_hard_stop(text: str) -> bool:
+    s = (text or "").strip(" 。.!！，,")
+    if not s:
+        return False
+    sl = s.lower()
+    return s in _HARD_STOP_WORDS or sl in _HARD_STOP_WORDS
+
+
 def capture_delay(interval: float, active: bool, stable_seconds: float) -> float:
     if active:
         return max(0.06, interval / 2)
@@ -392,6 +403,14 @@ class FreefallWindowsClient:
                     raw_text = expanded
         text, context = self._restore_request(raw_text)
         if not text:
+            return
+        if self._busy and self._connected and self._loop is not None:
+            if _is_hard_stop(text):
+                self.cb.on_barge_in()
+                return
+            self.cb.on_tts_barge_in()
+            self.cb.on_log("voice", f"插话纠偏（保留进度）: {text}")
+            asyncio.run_coroutine_threadsafe(self._emit("run.steer", text=text), self._loop)
             return
         if self_act := instant.self_ui_action(text):
             msg = "已打开 Freedive 设置页面。" if self_act == "settings" else "已打开 Freedive 主面板。"
@@ -810,6 +829,10 @@ class FreefallWindowsClient:
                     view.prelook = False
                 if (not hint or (view and view.prelook)) and self._capture_now is not None:
                     self._capture_now.set()
+            if self._recording_voice and self._capture_now is not None and (time.monotonic() - self._last_uia_t) >= 0.45:
+                # Warm UIA + screenshot while user is still speaking (Higgs-style prefill).
+                self._last_uia_t = 0.0
+                self._capture_now.set()
             preview = ("…" if truncated else "") + text.rstrip("。")
             pending = self._pending_voice
             if pending and not truncated and pending["record"] == record:
@@ -2719,9 +2742,29 @@ class FreefallWindowsClient:
                     self._backend.post(OSEvent("mouse_up", x=rec.screen_cx, y=rec.screen_cy, button=button))
                     self._held.button = None
             if button == "right":
+                # Event-driven popup detection: wake capture the instant the menu window appears.
+                from .win_uia import _same_process_popups
+                before_popups = set(_same_process_popups(rec.hwnd, rec.owner_pid))
+                deadline = time.monotonic() + 0.28
+                while time.monotonic() < deadline:
+                    await asyncio.sleep(0.025)
+                    cur_popups = set(_same_process_popups(rec.hwnd, rec.owner_pid))
+                    if cur_popups - before_popups:
+                        break
                 self._last_uia_t = 0.0
-                await asyncio.sleep(0.22)
-                self._capture_now.set()
+                if self._capture_now is not None:
+                    self._capture_now.set()
+            else:
+                if rec.role == "AXMenuItem" and rec.is_popup:
+                    # Event-driven popup-dismiss wait: proceed as soon as the menu closes & action commits.
+                    deadline = time.monotonic() + 0.28
+                    while time.monotonic() < deadline:
+                        await asyncio.sleep(0.025)
+                        if not await asyncio.to_thread(self._uia.still_at_point, rec):
+                            break
+                self._last_uia_t = 0.0
+                if self._capture_now is not None:
+                    self._capture_now.set()
             if cancelled():
                 return {"cmd_id": cmd_id, "ok": False, "error": "cancelled"}
             if verb == "type":
