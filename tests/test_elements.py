@@ -77,7 +77,7 @@ def test_element_lines_are_rejected_without_a_usable_table():
         ("press #2", "no element table"),  # no table this turn
         ("press #9", "no element #9"),
         ("press #2 left", "no options"),
-        ("rightclick #2", "no options"),
+        ("rightclick #2", "disabled"),
         ("type #1 Jev", "quoted text"),
         ("focus 3", "needs #N"),
     ]:

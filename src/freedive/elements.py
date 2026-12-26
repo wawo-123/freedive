@@ -83,6 +83,8 @@ class ElementTable:
             value = el.get("value")
             if value and value != name:
                 line += " = " + quote(value[:PROMPT_VALUE_CHARS])
+            if el.get("selected") is True:
+                line += " [selected]"
             if el.get("enabled") is False:
                 line += " (disabled)"
             out.append(f"{line} @{cx},{cy}")
@@ -134,6 +136,8 @@ def parse_table(data: dict) -> ElementTable:
             v = _clean_text(e.get(k))
             if v:
                 el[k] = v
+        if e.get("selected") is True:
+            el["selected"] = True
         if e.get("enabled") is False:
             el["enabled"] = False
         out[n] = el

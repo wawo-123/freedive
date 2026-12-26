@@ -2,12 +2,33 @@
 from __future__ import annotations
 
 import collections
+import ctypes
+import ctypes.wintypes
 import os
 import threading
+import time
 from dataclasses import dataclass
 from typing import Any
 
 from ..types import DisplayGeometry
+
+_ROLE_MAP_ID: dict[int, str] = {
+    50000: "AXButton",        # ButtonControl
+    50002: "AXCheckBox",      # CheckBoxControl
+    50013: "AXRadioButton",   # RadioButtonControl
+    50011: "AXMenuItem",      # MenuItemControl
+    50031: "AXMenuButton",    # SplitButtonControl
+    50005: "AXLink",          # HyperlinkControl
+    50019: "AXTab",           # TabItemControl
+    50004: "AXTextField",     # EditControl
+    50030: "AXTextArea",      # DocumentControl
+    50003: "AXComboBox",      # ComboBoxControl
+    50007: "AXRow",           # ListItemControl
+    50024: "AXRow",           # TreeItemControl
+    50015: "AXSlider",        # SliderControl
+    50016: "AXSlider",        # SpinnerControl
+    50029: "AXCell",          # DataItemControl
+}
 
 _ROLE_MAP: dict[str, str] = {
     "ButtonControl": "AXButton",
@@ -28,6 +49,7 @@ _ROLE_MAP: dict[str, str] = {
     "DataItemControl": "AXCell",
 }
 
+_SELECTABLE_CTS = {50019, 50007, 50024, 50013}  # TabItem, ListItem, TreeItem, RadioButton
 _OWN_PID = os.getpid()
 
 
@@ -43,6 +65,41 @@ class UIAElementRecord:
     control: Any = None
     hwnd: int = 0
     runtime_id: tuple[int, ...] = ()
+    owner_pid: int = 0
+    is_popup: bool = False
+
+
+def _window_pid(hwnd: int) -> int:
+    if not hwnd:
+        return 0
+    try:
+        pid = ctypes.wintypes.DWORD()
+        ctypes.windll.user32.GetWindowThreadProcessId(int(hwnd), ctypes.byref(pid))
+        return int(pid.value)
+    except Exception:
+        return 0
+
+
+def _same_process_popups(main_hwnd: int, main_pid: int) -> list[int]:
+    if not main_pid:
+        return []
+    u = ctypes.windll.user32
+    out: list[int] = []
+    WNDENUMPROC = ctypes.WINFUNCTYPE(ctypes.wintypes.BOOL, ctypes.wintypes.HWND, ctypes.wintypes.LPARAM)
+
+    def _cb(h, _lp):
+        ih = int(h)
+        if ih == main_hwnd or not u.IsWindowVisible(ih):
+            return True
+        if _window_pid(ih) == main_pid:
+            out.append(ih)
+        return True
+
+    try:
+        u.EnumWindows(WNDENUMPROC(_cb), 0)
+    except Exception:
+        pass
+    return out
 
 
 class WindowsUIASnapshot:
@@ -62,9 +119,9 @@ class WindowsUIASnapshot:
         display: DisplayGeometry,
         max_elements: int = 140,
     ) -> dict[str, Any] | None:
-        """Walk the foreground window's interactive UIA controls and return an `ax.elements` payload."""
+        """Walk popup menus + foreground window chrome (skipping deep web DOM) and return `ax.elements`."""
         try:
-            import uiautomation as auto
+            from uiautomation import uiautomation as auto
         except Exception:
             return None
 
@@ -72,108 +129,265 @@ class WindowsUIASnapshot:
         wire_elements: list[dict[str, Any]] = []
         win_title = ""
         win_class = ""
+        t0 = time.monotonic()
+        hard_deadline = t0 + 0.90
 
         try:
+            u = ctypes.windll.user32
+            hwnd = int(u.GetForegroundWindow() or 0)
+            if not hwnd:
+                return None
+            fg_pid = _window_pid(hwnd)
+            if fg_pid == _OWN_PID:
+                return None
+
+            n_len = u.GetWindowTextLengthW(hwnd)
+            if n_len > 0:
+                tbuf = ctypes.create_unicode_buffer(n_len + 1)
+                u.GetWindowTextW(hwnd, tbuf, n_len + 1)
+                win_title = tbuf.value.strip()[:140]
+            cbuf = ctypes.create_unicode_buffer(128)
+            u.GetClassNameW(hwnd, cbuf, 128)
+            win_class = cbuf.value.strip()[:80]
+
+            sx_scale = frame_w / max(1.0, float(display.width_pt))
+            sy_scale = frame_h / max(1.0, float(display.height_pt))
+            next_id = 1
+            seen_rids: set[tuple[int, ...]] = set()
+            truncated = False
+
             with auto.UIAutomationInitializerInThread():
-                fg = auto.GetForegroundControl()
-                if fg is None:
-                    return None
-                hwnd = fg.NativeWindowHandle
-                if not hwnd:
-                    return None
-                try:
-                    if int(getattr(fg, "ProcessId", 0)) == _OWN_PID:
-                        return None
-                except Exception:
-                    pass
-                win_title = (getattr(fg, "Name", "") or "").strip()[:140]
-                win_class = (getattr(fg, "ClassName", "") or "").strip()[:80]
+                client = auto._AutomationClient.instance().IUIAutomation
+                core = auto._AutomationClient.instance().UIAutomationCore
+                walker = client.ControlViewWalker
 
-                sx_scale = frame_w / max(1.0, float(display.width_pt))
-                sy_scale = frame_h / max(1.0, float(display.height_pt))
-
-                queue = collections.deque([(fg, 0)])
-                visited = 0
-                truncated = False
-                next_id = 1
-                while queue and len(wire_elements) < max_elements and visited < 480:
-                    ctrl, depth = queue.popleft()
-                    visited += 1
+                def _try_add(node, ct: int, node_hwnd: int, is_popup: bool) -> bool:
+                    nonlocal next_id
+                    ax_role = _ROLE_MAP_ID.get(ct)
+                    if ax_role is None:
+                        return False
                     try:
-                        if getattr(ctrl, "IsOffscreen", False):
+                        if node.CurrentIsOffscreen or node.CurrentIsPassword:
+                            return False
+                        rect = node.CurrentBoundingRectangle
+                        rw = rect.right - rect.left
+                        rh = rect.bottom - rect.top
+                        if rw < 6 or rh < 6:
+                            return False
+                        # For wide horizontal-row tabs (e.g. expanded vertical tabs),
+                        # anchor near the left icon so hit-testing works both collapsed & expanded.
+                        if ax_role == "AXTab" and rw > 80 and rh <= 52:
+                            cx = float(rect.left + min(24, max(8, rw // 2)))
+                        else:
+                            cx = (rect.left + rect.right) / 2.0
+                        cy = (rect.top + rect.bottom) / 2.0
+                        fx = int(round((rect.left - display.x) * sx_scale))
+                        fy = int(round((rect.top - display.y) * sy_scale))
+                        fw = max(1, int(round(rw * sx_scale)))
+                        fh = max(1, int(round(rh * sy_scale)))
+                        fcx, fcy = fx + fw // 2, fy + fh // 2
+                        if not (0 <= fcx < frame_w and 0 <= fcy < frame_h):
+                            return False
+                        name = (node.CurrentName or "").strip()
+                        val_str = ""
+                        if ax_role in ("AXTextField", "AXComboBox"):
+                            try:
+                                vp = node.GetCurrentPattern(10002)  # UIA_ValuePatternId
+                                if vp:
+                                    v = vp.QueryInterface(core.IUIAutomationValuePattern).CurrentValue
+                                    if v:
+                                        val_str = str(v).strip()[:80]
+                            except Exception:
+                                pass
+                        if not name and not val_str:
+                            try:
+                                auto_id = (node.CurrentAutomationId or "").strip()
+                            except Exception:
+                                auto_id = ""
+                            if auto_id and len(auto_id) <= 48 and not auto_id.isdigit():
+                                name = auto_id
+                        if not (name or val_str or ax_role in ("AXTextField", "AXTextArea", "AXComboBox")):
+                            return False
+                        try:
+                            rid_raw = node.GetRuntimeId()
+                            runtime_id = tuple(int(x) for x in rid_raw) if rid_raw else ()
+                        except Exception:
+                            runtime_id = ()
+                        if not runtime_id or runtime_id in seen_rids:
+                            return False
+                        seen_rids.add(runtime_id)
+                        enabled = bool(node.CurrentIsEnabled)
+                        selected = False
+                        if ct in _SELECTABLE_CTS:
+                            try:
+                                pat = node.GetCurrentPattern(10010)  # UIA_SelectionItemPatternId
+                                if pat:
+                                    selected = bool(
+                                        pat.QueryInterface(core.IUIAutomationSelectionItemPattern).CurrentIsSelected
+                                    )
+                            except Exception:
+                                pass
+                        el_id = next_id
+                        next_id += 1
+                        records[el_id] = UIAElementRecord(
+                            el_id=el_id,
+                            role=ax_role,
+                            title=name[:120],
+                            screen_cx=cx,
+                            screen_cy=cy,
+                            frame_rect=(fx, fy, fw, fh),
+                            enabled=enabled,
+                            hwnd=node_hwnd,
+                            runtime_id=runtime_id,
+                            owner_pid=fg_pid,
+                            is_popup=is_popup,
+                        )
+                        item: dict[str, Any] = {
+                            "n": el_id,
+                            "role": ax_role,
+                            "x": fx,
+                            "y": fy,
+                            "w": fw,
+                            "h": fh,
+                            "enabled": enabled,
+                        }
+                        if name:
+                            item["title"] = name[:120]
+                        if val_str and val_str != name:
+                            item["value"] = val_str
+                        if selected:
+                            item["selected"] = True
+                        wire_elements.append(item)
+                        return True
+                    except Exception:
+                        return False
+
+                # 1. Context menus / dropdown popups owned by the foreground process go FIRST.
+                for ph in _same_process_popups(hwnd, fg_pid):
+                    if len(wire_elements) >= max_elements or time.monotonic() > hard_deadline:
+                        truncated = True
+                        break
+                    try:
+                        pel = client.ElementFromHandle(ph)
+                        if not pel:
                             continue
-                        if getattr(ctrl, "IsPassword", False):
-                            # Never read or expose password fields
-                            continue
-                        ctype = getattr(ctrl, "ControlTypeName", "")
-                        ax_role = _ROLE_MAP.get(ctype)
-                        if ax_role is not None:
-                            rect = ctrl.BoundingRectangle
-                            if rect is not None and rect.width() >= 6 and rect.height() >= 6:
-                                cx = (rect.left + rect.right) / 2.0
-                                cy = (rect.top + rect.bottom) / 2.0
-                                fx = int(round((rect.left - display.x) * sx_scale))
-                                fy = int(round((rect.top - display.y) * sy_scale))
-                                fw = max(1, int(round(rect.width() * sx_scale)))
-                                fh = max(1, int(round(rect.height() * sy_scale)))
-                                fcx, fcy = fx + fw // 2, fy + fh // 2
-                                if 0 <= fcx < frame_w and 0 <= fcy < frame_h:
-                                    name = (getattr(ctrl, "Name", "") or "").strip()
-                                    val_str = ""
-                                    if ax_role in ("AXTextField", "AXComboBox"):
-                                        try:
-                                            vp = ctrl.GetValuePattern()
-                                            if vp and vp.Value:
-                                                val_str = str(vp.Value).strip()[:80]
-                                        except Exception:
-                                            pass
-                                    if not name and not val_str:
-                                        try:
-                                            auto_id = (getattr(ctrl, "AutomationId", "") or "").strip()
-                                        except Exception:
-                                            auto_id = ""
-                                        if auto_id and len(auto_id) <= 48 and not auto_id.isdigit():
-                                            name = auto_id
-                                    if name or val_str or ax_role in ("AXTextField", "AXTextArea", "AXComboBox"):
-                                        enabled = bool(getattr(ctrl, "IsEnabled", True))
-                                        runtime_id = tuple(ctrl.GetRuntimeId())
-                                        if not runtime_id:
-                                            continue
-                                        el_id = next_id
-                                        next_id += 1
-                                        records[el_id] = UIAElementRecord(
-                                            el_id=el_id,
-                                            role=ax_role,
-                                            title=name[:120],
-                                            screen_cx=cx,
-                                            screen_cy=cy,
-                                            frame_rect=(fx, fy, fw, fh),
-                                            enabled=enabled,
-                                            hwnd=hwnd,
-                                            runtime_id=runtime_id,
-                                        )
-                                        item: dict[str, Any] = {
-                                            "n": el_id,
-                                            "role": ax_role,
-                                            "x": fx,
-                                            "y": fy,
-                                            "w": fw,
-                                            "h": fh,
-                                            "enabled": enabled,
-                                        }
-                                        if name:
-                                            item["title"] = name[:120]
-                                        if val_str and val_str != name:
-                                            item["value"] = val_str
-                                        wire_elements.append(item)
-                        if depth < 8:
-                            children = ctrl.GetChildren()
-                            if children:
-                                truncated |= len(children) > 45
-                                for ch in children[:45]:
-                                    queue.append((ch, depth + 1))
                     except Exception:
                         continue
+                    visited_p = 0
+
+                    def _walk_popup(node, depth: int) -> None:
+                        nonlocal visited_p, truncated
+                        if depth > 10 or len(wire_elements) >= max_elements or visited_p >= 120:
+                            truncated |= visited_p >= 120
+                            return
+                        if time.monotonic() > hard_deadline:
+                            truncated = True
+                            return
+                        try:
+                            ch = walker.GetFirstChildElement(node)
+                        except Exception:
+                            return
+                        while ch:
+                            visited_p += 1
+                            if visited_p > 120 or len(wire_elements) >= max_elements or time.monotonic() > hard_deadline:
+                                truncated = True
+                                break
+                            try:
+                                ct = ch.CurrentControlType
+                                if ct in (50030, 50038):  # DocumentControl, SeparatorControl
+                                    ch = walker.GetNextSiblingElement(ch)
+                                    continue
+                                _try_add(ch, ct, ph, True)
+                                _walk_popup(ch, depth + 1)
+                            except Exception:
+                                pass
+                            try:
+                                ch = walker.GetNextSiblingElement(ch)
+                            except Exception:
+                                break
+
+                    _walk_popup(pel, 0)
+
+                # 2. Main window chrome pass (deep enough for vertical tabs at d=11+, skipping DocumentControl DOM).
+                doc_nodes: list[Any] = []
+                visited_chrome = 0
+                try:
+                    root_el = client.ElementFromHandle(hwnd)
+                except Exception:
+                    root_el = None
+
+                def _walk_chrome(node, depth: int) -> None:
+                    nonlocal visited_chrome, truncated
+                    if depth > 15 or len(wire_elements) >= max_elements or visited_chrome >= 520:
+                        if visited_chrome >= 520 or len(wire_elements) >= max_elements:
+                            truncated = True
+                        return
+                    if time.monotonic() > hard_deadline:
+                        truncated = True
+                        return
+                    try:
+                        ch = walker.GetFirstChildElement(node)
+                    except Exception:
+                        return
+                    while ch:
+                        visited_chrome += 1
+                        if visited_chrome > 520 or len(wire_elements) >= max_elements or time.monotonic() > hard_deadline:
+                            truncated = True
+                            break
+                        try:
+                            ct = ch.CurrentControlType
+                            if ct == 50038:  # SeparatorControl
+                                ch = walker.GetNextSiblingElement(ch)
+                                continue
+                            if ct == 50030:  # DocumentControl: record it, defer shallow pass
+                                _try_add(ch, ct, hwnd, False)
+                                if len(doc_nodes) < 4:
+                                    doc_nodes.append(ch)
+                                ch = walker.GetNextSiblingElement(ch)
+                                continue
+                            _try_add(ch, ct, hwnd, False)
+                            if ct != 50000:  # ButtonControl rarely has interactive chrome children
+                                _walk_chrome(ch, depth + 1)
+                        except Exception:
+                            pass
+                        try:
+                            ch = walker.GetNextSiblingElement(ch)
+                        except Exception:
+                            break
+
+                if root_el is not None:
+                    _walk_chrome(root_el, 0)
+
+                # 3. Shallow pass into DocumentControl if budget remains (web buttons/links/inputs).
+                doc_deadline = min(hard_deadline, t0 + 0.65)
+                if doc_nodes and len(wire_elements) < max_elements and time.monotonic() < doc_deadline:
+                    q = collections.deque((d, 0) for d in doc_nodes)
+                    visited_doc = 0
+                    while q and len(wire_elements) < max_elements and visited_doc < 140 and time.monotonic() < doc_deadline:
+                        cur, d = q.popleft()
+                        visited_doc += 1
+                        if d >= 6:
+                            continue
+                        try:
+                            ch = walker.GetFirstChildElement(cur)
+                        except Exception:
+                            continue
+                        sibling_count = 0
+                        while ch and sibling_count < 32:
+                            sibling_count += 1
+                            try:
+                                ct = ch.CurrentControlType
+                                _try_add(ch, ct, hwnd, False)
+                                if ct != 50000 and d + 1 < 6:
+                                    q.append((ch, d + 1))
+                            except Exception:
+                                pass
+                            try:
+                                ch = walker.GetNextSiblingElement(ch)
+                            except Exception:
+                                break
+                        if ch is not None:
+                            truncated = True
         except Exception:
             return None
 
@@ -193,7 +407,7 @@ class WindowsUIASnapshot:
             "frame_seq": frame_seq,
             "frame": [frame_w, frame_h],
             "elements": wire_elements,
-            "truncated": truncated or bool(queue),
+            "truncated": truncated,
         }
         if win_title:
             payload["window_title"] = win_title
@@ -207,8 +421,12 @@ class WindowsUIASnapshot:
         try:
             import uiautomation as auto
             import win32gui
-            if not record.hwnd or not record.runtime_id or win32gui.GetForegroundWindow() != record.hwnd:
+            if not record.hwnd or not record.runtime_id:
                 return False
+            fg_hwnd = win32gui.GetForegroundWindow()
+            if fg_hwnd != record.hwnd:
+                if not (record.is_popup and record.owner_pid and _window_pid(fg_hwnd) == record.owner_pid):
+                    return False
             with auto.UIAutomationInitializerInThread():
                 ctrl = auto.ControlFromPoint(int(record.screen_cx), int(record.screen_cy))
                 for _ in range(5):  # hit testing may return a button's child label
@@ -216,12 +434,24 @@ class WindowsUIASnapshot:
                         return False
                     if tuple(ctrl.GetRuntimeId()) == record.runtime_id:
                         rect = ctrl.BoundingRectangle
-                        valid = (record.role == _ROLE_MAP.get(ctrl.ControlTypeName)
-                                and record.title == (ctrl.Name or "").strip()[:120]
-                                and abs((rect.left + rect.right) / 2 - record.screen_cx) <= 1
-                                and abs((rect.top + rect.bottom) / 2 - record.screen_cy) <= 1
-                                and ctrl.GetTopLevelControl().NativeWindowHandle == record.hwnd
-                                and win32gui.GetForegroundWindow() == record.hwnd)
+                        top_hwnd = ctrl.GetTopLevelControl().NativeWindowHandle
+                        same_owner = (
+                            fg_hwnd == record.hwnd
+                            or (record.is_popup and record.owner_pid and _window_pid(fg_hwnd) == record.owner_pid)
+                        )
+                        if record.role == "AXTab" and (rect.right - rect.left) > 80 and (rect.bottom - rect.top) <= 52:
+                            x_ok = (rect.left - 2) <= record.screen_cx <= (rect.right + 2)
+                        else:
+                            x_ok = abs((rect.left + rect.right) / 2 - record.screen_cx) <= 2
+                        y_ok = abs((rect.top + rect.bottom) / 2 - record.screen_cy) <= 2
+                        valid = (
+                            record.role == _ROLE_MAP.get(ctrl.ControlTypeName)
+                            and record.title == (ctrl.Name or "").strip()[:120]
+                            and x_ok
+                            and y_ok
+                            and top_hwnd == record.hwnd
+                            and same_owner
+                        )
                         if not valid or invoke_cancelled is None:
                             return valid
                         from ..act.bg_uia import try_background_invoke

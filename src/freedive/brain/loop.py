@@ -620,7 +620,7 @@ class Brain:
                         if ((cx - self._last_typed_click[0]) ** 2 + (cy - self._last_typed_click[1]) ** 2) ** 0.5 > 40:
                             self._last_typed_text = None
                     self._last_click_pos = (float(cx), float(cy))
-            elif cmd.verb == "el_press":
+            elif cmd.verb in ("el_press", "el_rclick"):
                 self._last_typed_text = None
             elif cmd.verb == "press":
                 keys = {str(k).lower() for k in (cmd.args.get("keys") or ())}
@@ -1222,7 +1222,7 @@ class Brain:
         if self.cfg.dry_run:
             return
         if self._last_dispatch_t is not None:
-            fast_verbs = {"click", "double", "press", "type", "scroll", "el_press", "el_type"}
+            fast_verbs = {"click", "double", "press", "type", "scroll", "el_press", "el_rclick", "el_type"}
             timeout = min(self.cfg.app_response_timeout_s, 0.22) if self._last_mutating_verb in fast_verbs else self.cfg.app_response_timeout_s
             await self.ring.wait_change_after(self._last_dispatch_t, timeout)
         elif self._turn_verbs and self._turn_verbs <= {"wait", "note", "say"} and self._turn_start_jpeg is not None:

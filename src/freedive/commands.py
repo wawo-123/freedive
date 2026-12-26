@@ -35,19 +35,20 @@ from .act.keys import MODIFIERS, normalize_key, parse_combo
 
 INK_VERBS = {"circle", "heart", "star", "arrow", "highlight", "clear"}
 VERBS = {
-    "move", "click", "double", "drag", "stroke", "paint", "scroll", "type", "press", "hold", "release",
+    "move", "click", "rclick", "double", "drag", "stroke", "paint", "scroll", "type", "press", "hold", "release",
     "wait", "inspect", "say", "done", "task", "note", "point", "focus", "open", "ink",
 } | INK_VERBS
 VERB_ALIASES = {
     "doubleclick": "double", "double_click": "double", "dblclick": "double",
-    "rightclick": "click", "right_click": "click", "mouse_move": "move", "hover": "move",
+    "rightclick": "click", "right_click": "click", "r_click": "rclick",
+    "mouse_move": "move", "hover": "move",
     "key": "press", "hotkey": "press", "keypress": "press", "sleep": "wait",
     "finish": "done", "write": "type",
 }
 # Commands that change the outside world (used by safety and timing).
-# Element commands (internal verbs; the wire line is `press #N`, `type #N "..."`,
-# `focus #N`). They act on an accessibility element by its id in the table.
-ELEMENT_VERBS = {"el_press", "el_type", "el_focus"}
+# Element commands (internal verbs; the wire line is `press #N`, `rclick #N`,
+# `type #N "..."`, `focus #N`). They act on an accessibility element by its id in the table.
+ELEMENT_VERBS = {"el_press", "el_rclick", "el_type", "el_focus"}
 MUTATING = {"click", "double", "drag", "stroke", "paint", "type", "press", "hold", "scroll", "open"} | ELEMENT_VERBS
 POINTER = {"move", "click", "double", "drag", "stroke", "scroll", "inspect"}
 # Guide mode shows, it never acts: `point X Y` (point_at), `point #N`
@@ -238,10 +239,17 @@ def _element_line(verb: str, verb_raw: str, verb_word: str, rest: str, raw: str,
         if label is None:
             return bad('point #N takes an optional quoted label: point #N "label"')
         kind = "el_point"
+    elif verb == "rclick":
+        if tail:
+            return bad("rclick #N takes no options")
+        kind = "el_rclick"
     elif verb in {"press", "click"}:
-        if verb_raw in {"rightclick", "right_click"} or tail:
-            return bad("press #N takes no options; use coordinates for right or multiple clicks")
-        kind = "el_press"
+        if verb_raw in {"rightclick", "right_click"} or tail.lower() == "right":
+            kind = "el_rclick"
+        elif tail:
+            return bad("press #N takes no options; use rclick #N for right-click or coordinates for multiple clicks")
+        else:
+            kind = "el_press"
     elif verb == "focus":
         if tail:
             return bad("focus #N takes no options")
@@ -269,7 +277,12 @@ def _element_line(verb: str, verb_raw: str, verb_word: str, rest: str, raw: str,
         args["label"] = label or element_name(el)[:MAX_LABEL_CHARS]
         line = f"point #{n}" + (f" {quote(label)}" if label else "")
     elif text is None:
-        line = f"{'focus' if kind == 'el_focus' else 'press'} #{n}"
+        if kind == "el_focus":
+            line = f"focus #{n}"
+        elif kind == "el_rclick":
+            line = f"rclick #{n}"
+        else:
+            line = f"press #{n}"
     else:
         args["text"] = text
         line = f"type #{n} {quote(text)}"
@@ -373,7 +386,7 @@ def parse_line(line: str, *, width: int | None = None, height: int | None = None
             return None if m.group(1)[0].isupper() else bad("ink needs circle, arrow, highlight or clear")
         verb, rest = sub.group(1).lower(), sub.group(2).strip()
 
-    if verb == "focus" or (verb in {"press", "click", "type", "point"} and rest.startswith("#")):
+    if verb == "focus" or (verb in {"press", "click", "rclick", "type", "point"} and rest.startswith("#")):
         return _element_line(verb, verb_raw, m.group(1), rest, raw, index, elements)
 
     if verb == "point" and re.match(_NUM, rest):
@@ -423,13 +436,13 @@ def parse_line(line: str, *, width: int | None = None, height: int | None = None
             return bad(f"point {xy[0]},{xy[1]} outside screenshot")
         return Command(verb, {"x": xy[0], "y": xy[1]}, raw, index)
 
-    if verb == "click":
+    if verb in {"click", "rclick"}:
         xy = _nums(tokens, 2)
         if xy is None:
-            return bad("click needs X Y") if tokens and re.match(_NUM, tokens[0]) else None
+            return bad(f"{verb} needs X Y") if tokens and re.match(_NUM, tokens[0]) else None
         if not in_bounds(*xy):
             return bad(f"point {xy[0]},{xy[1]} outside screenshot")
-        button = "right" if verb_raw in {"rightclick", "right_click"} else "left"
+        button = "right" if verb == "rclick" or verb_raw in {"rightclick", "right_click"} else "left"
         count = 1
         for t in tokens[2:]:
             tl = t.lower()

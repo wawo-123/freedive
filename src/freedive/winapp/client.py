@@ -399,21 +399,6 @@ class FreefallWindowsClient:
             self.cb.on_log("submitted", msg)
             self.cb.on_say(msg)
             return
-        if tab_act := instant.browser_tab_action(text):
-            if self.settings.mode != "drive":
-                msg = "当前为演练或引导模式，未关闭浏览器标签页。"
-                self.cb.on_log("preview", msg)
-                self.cb.on_say(msg)
-                return
-            async def _run_tab_close(scope: str) -> None:
-                try:
-                    ok, msg = await asyncio.to_thread(utilities.close_browser_tabs, scope)
-                except Exception as exc:
-                    ok, msg = False, f"关闭标签页失败: {exc}"
-                self.cb.on_log("submitted" if ok else "error", msg)
-                self.cb.on_say(msg)
-            asyncio.run_coroutine_threadsafe(_run_tab_close(tab_act), self._loop)
-            return
         annotation = instant.screen_annotation(text)
         task = None if annotation else parse_desktop_task(text)
         if task:
@@ -1611,19 +1596,6 @@ class FreefallWindowsClient:
                     self.cb.on_log("submitted", msg)
                     self.cb.on_say(msg)
                     return
-                if tab_act := instant.browser_tab_action(text):
-                    if self.settings.mode != "drive":
-                        msg = "当前为演练或引导模式，未关闭浏览器标签页。"
-                        self.cb.on_log("preview", msg)
-                        self.cb.on_say(msg)
-                        return
-                    try:
-                        ok, msg = await asyncio.to_thread(utilities.close_browser_tabs, tab_act)
-                    except Exception as exc:
-                        ok, msg = False, f"关闭标签页失败: {exc}"
-                    self.cb.on_log("submitted" if ok else "error", msg)
-                    self.cb.on_say(msg)
-                    return
                 self._voice_started = ended
                 await self._emit("input.text.append", text=text, pointer={"x": px, "y": py},
                                  **extra)
@@ -2720,8 +2692,9 @@ class FreefallWindowsClient:
         try:
             from ..act.events import OSEvent
 
+            button = "right" if verb in ("rclick", "rightclick", "right_click") else "left"
             self.cb.on_log("act", f"[UIA] {line} -> {rec.title!r}")
-            if verb == "press" and rec.role == "AXButton" and not bound:
+            if button == "left" and verb == "press" and rec.role == "AXButton" and not bound:
                 def abort_native():
                     return (cancelled() or not self._connected or self.settings.mode != "drive"
                             or self.settings.allow_drive is not True)
@@ -2737,14 +2710,18 @@ class FreefallWindowsClient:
                 return {"cmd_id": cmd_id, "ok": False, "error": "stale_target"}
             if cancelled():
                 return {"cmd_id": cmd_id, "ok": False, "error": "cancelled"}
-            self._backend.post(OSEvent("mouse_down", x=rec.screen_cx, y=rec.screen_cy, button="left"))
-            self._held.button = "left"
+            self._backend.post(OSEvent("mouse_down", x=rec.screen_cx, y=rec.screen_cy, button=button))
+            self._held.button = button
             try:
                 await asyncio.sleep(0.025)
             finally:
-                if self._held.button == "left":
-                    self._backend.post(OSEvent("mouse_up", x=rec.screen_cx, y=rec.screen_cy, button="left"))
+                if self._held.button == button:
+                    self._backend.post(OSEvent("mouse_up", x=rec.screen_cx, y=rec.screen_cy, button=button))
                     self._held.button = None
+            if button == "right":
+                self._last_uia_t = 0.0
+                await asyncio.sleep(0.22)
+                self._capture_now.set()
             if cancelled():
                 return {"cmd_id": cmd_id, "ok": False, "error": "cancelled"}
             if verb == "type":
