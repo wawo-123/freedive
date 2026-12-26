@@ -971,12 +971,24 @@ def _match_zh(text: str) -> Intent | None:
     if route or has_art_prefix:
         return None
 
-    # Try exact phrase after "打开/启动/运行" first (preserves names like "新建文件夹" or full paths).
+    if s in ("下一个标签页", "下个标签页", "切换下一个标签", "切换到下一个标签页", "切换到下个标签页"):
+        return Intent("press", keys=("control", "tab"))
+    if s in ("上一个标签页", "上个标签页", "切换上一个标签", "切换到上一个标签页", "切换到上个标签页"):
+        return Intent("press", keys=("control", "shift", "tab"))
+    # Try exact phrase after "打开/启动/运行" or "切换到/切到/切回/回到/转到" (preserves names like "新建文件夹" or full paths).
     m_raw_open = re.fullmatch(r"(?:再)?(?:打开|启动|运行)\s*(?:一下|我的|这个|那个)?\s*(.+)", s)
     if m_raw_open:
         raw_name = m_raw_open[1].strip()
         if _is_simple_zh_open_target(raw_name):
             return Intent("open", text=_ZH_SITE_URLS.get(raw_name.lower(), raw_name))
+    m_switch = re.fullmatch(r"(?:再)?(?:切换到|切换回|切到|切回|回到|转到)\s*(?:一下|我的|这个|那个)?\s*(.+)", s)
+    if m_switch:
+        sw_name = m_switch[1].strip()
+        if (
+            not re.search(r"标签页|标签|窗口|桌面|输入法|模式|静音|暗色|深色|浅色|中文|英文|上一个|下一个|上个|下个|刚才|前面|后面|顶部|底部|开头|结尾", sw_name)
+            and _is_simple_zh_open_target(sw_name)
+        ):
+            return Intent("open", text=_ZH_SITE_URLS.get(sw_name.lower(), sw_name))
     m = _ZH_OPEN.match(s)
     if m:
         name = re.sub(r"^(?:那个|这个|一下)\s*", "", m[1].strip())
@@ -1003,10 +1015,6 @@ def _match_zh(text: str) -> Intent | None:
     if s in ("缩小", "缩小一点"):
         mod = "control" if sys.platform == "win32" else "cmd"
         return Intent("press", keys=(mod, "-"))
-    if s in ("下一个标签页", "下个标签页", "切换下一个标签", "切换到下一个标签页", "切换到下个标签页"):
-        return Intent("press", keys=("control", "tab"))
-    if s in ("上一个标签页", "上个标签页", "切换上一个标签", "切换到上一个标签页", "切换到上个标签页"):
-        return Intent("press", keys=("control", "shift", "tab"))
     if s in ("点击", "单击", "点一下"):
         return Intent("click", button="left", count=1)
     if s in ("双击", "点两下"):

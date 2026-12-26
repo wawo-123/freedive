@@ -190,3 +190,23 @@ def test_media_open_arrived_stops_after_opening_target_video():
     claude_vid = "【电影级Claude二创】克劳德的救赎【AI全民制作人|Anthropic】_哔哩哔哩_bilibili 和另外 12 个页面"
     assert _media_open_arrived("播放第一个视频，电影集那个。", home, claude_vid) is True
     assert _media_open_arrived("播放第一个视频并点赞。", home, claude_vid) is False
+
+
+def test_switch_to_app_instant_route():
+    from freedive import instant
+
+    for phrase, expected in (
+        ("切换到我的浏览器。", "浏览器"),
+        ("切换到浏览器", "浏览器"),
+        ("切到Edge", "Edge"),
+        ("切回记事本", "记事本"),
+        ("回到微信", "微信"),
+    ):
+        it = instant.match(phrase)
+        assert it is not None and it.kind == "open" and it.text == expected, (phrase, it)
+
+    nxt = instant.match("切换到下一个标签页")
+    assert nxt is not None and nxt.kind == "press" and nxt.keys == ("control", "tab")
+    prv = instant.match("切换到上一个标签页")
+    assert prv is not None and prv.kind == "press" and prv.keys == ("control", "shift", "tab")
+    assert instant.match("切换到深色模式") is None
