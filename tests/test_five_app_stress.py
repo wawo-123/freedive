@@ -216,3 +216,12 @@ def test_switch_to_app_instant_route():
     assert instant.screen_annotation("把正方形 ABCD 的面积标注在屏幕上。") == "label"
     assert instant.screen_annotation("哎，我需要你，就是把这个值写在屏幕上。") == "label"
     assert instant.self_ui_action("怎么打开你自己的设置？") == ""
+
+
+def test_simple_window_task_skips_in_app_tab_and_popup_actions():
+    from freedive.brain.guard import simple_window_task
+
+    for non_window in ("关闭其他标签页。", "关闭右侧标签页", "关闭左侧标签页", "关闭多余标签", "关闭当前弹窗", "打开无痕窗口"):
+        assert simple_window_task(non_window) is False, non_window
+    for window_task in ("打开记事本", "关闭画图。", "打开我的 GT Y5。"):
+        assert simple_window_task(window_task) is True, window_task
