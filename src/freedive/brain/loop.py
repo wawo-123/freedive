@@ -47,7 +47,10 @@ _REOPEN_INTENT = re.compile(
     re.I,
 )
 _PROTECTED_CLOSE_APPS = re.compile(r"\b(antigravity|freedive|freefall)\b|反重力", re.I)
-_MULTI_CLOSE_INTENT = re.compile(r"所有|全部|两个|多个|几个|都关|\b(?:all|both|multiple|several)\b", re.I)
+_MULTI_CLOSE_INTENT = re.compile(
+    r"所有|全部|两个|多个|几个|都关|同时|还有|以及|和|及|跟|与|、|\band\b|\b(?:all|both|multiple|several)\b",
+    re.I,
+)
 _DIALOG_ONLY_TASK = re.compile(
     r"^(?:(?:嗯|哦|那个|哎|好|行)[，,、\s]*)?(?:不要保存|不保存|别保存|放弃保存|保存|取消|确定|确认|算了)[。！!.]*$",
     re.I,

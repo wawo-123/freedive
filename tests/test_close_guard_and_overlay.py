@@ -115,3 +115,38 @@ def test_question_mode_does_not_hijack_action_followups():
     # Genuine static questions still route to Q&A
     assert instant.question_mode("这道题怎么解？") == "screen_qa"
     assert instant.question_mode("屏幕上这个报错是什么意思？") == "screen_qa"
+
+
+def test_multi_app_close_not_capped_at_3_turns_and_allows_second_alt_f4():
+    from freedive.brain.guard import simple_window_task
+
+    assert simple_window_task("关闭计算器。") is True
+    assert simple_window_task("关闭计算器和记事本。") is False
+    assert simple_window_task("打开计算器、记事本") is False
+    assert simple_window_task("关闭微信和Edge") is False
+
+    brain, _provider, backend, _ = make(
+        ["press alt+f4\n", "press alt+f4\n", 'done "closed both"\n'],
+        max_turns=4,
+        early_done_threshold=None,
+        verify_done=False,
+        app_response_timeout_s=0.01,
+    )
+    brain.cfg.dry_run = False
+    brain.active_window_title = lambda: "计算器"
+    result = asyncio.run(brain.run("关闭计算器和记事本。"))
+    assert result.status == "done"
+    f4_downs = [e for e in backend.posted if e.kind == "key_down" and e.key == "f4"]
+    assert len(f4_downs) == 2
+    # Protected apps are still blocked even on multi-app close
+    brain2, _p2, backend2, _ = make(
+        ["press alt+f4\n", 'done "ok"\n'],
+        max_turns=2,
+        early_done_threshold=None,
+        verify_done=False,
+        app_response_timeout_s=0.01,
+    )
+    brain2.cfg.dry_run = False
+    brain2.active_window_title = lambda: "Freefall-win - Antigravity"
+    asyncio.run(brain2.run("关闭计算器和记事本。"))
+    assert not any(e.kind == "key_down" and e.key == "f4" for e in backend2.posted)
