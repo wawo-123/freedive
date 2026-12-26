@@ -225,3 +225,17 @@ def test_simple_window_task_skips_in_app_tab_and_popup_actions():
         assert simple_window_task(non_window) is False, non_window
     for window_task in ("打开记事本", "关闭画图。", "打开我的 GT Y5。"):
         assert simple_window_task(window_task) is True, window_task
+
+
+def test_browser_tab_action_routing():
+    from freedive import instant
+
+    assert instant.browser_tab_action("关闭其他标签页。") == "other"
+    assert instant.browser_tab_action("关闭多余的标签。") == "other"
+    assert instant.browser_tab_action("关闭其他标签。") == "other"
+    assert instant.browser_tab_action("关闭右侧标签页") == "right"
+    assert instant.browser_tab_action("关闭下方标签页") == "right"
+    assert instant.browser_tab_action("关闭左侧标签页") == "left"
+    assert instant.browser_tab_action("关闭上方标签页") == "left"
+    assert instant.browser_tab_action("关闭其他窗口") == ""
+    assert instant.browser_tab_action("切换到下一个标签页") == ""

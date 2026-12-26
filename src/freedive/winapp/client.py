@@ -399,6 +399,18 @@ class FreefallWindowsClient:
             self.cb.on_log("submitted", msg)
             self.cb.on_say(msg)
             return
+        if tab_act := instant.browser_tab_action(text):
+            if self.settings.mode != "drive":
+                msg = "当前为演练或引导模式，未关闭浏览器标签页。"
+                self.cb.on_log("preview", msg)
+                self.cb.on_say(msg)
+                return
+            async def _run_tab_close(scope: str) -> None:
+                ok, msg = await asyncio.to_thread(utilities.close_browser_tabs, scope)
+                self.cb.on_log("submitted" if ok else "error", msg)
+                self.cb.on_say(msg)
+            asyncio.run_coroutine_threadsafe(_run_tab_close(tab_act), self._loop)
+            return
         annotation = instant.screen_annotation(text)
         task = None if annotation else parse_desktop_task(text)
         if task:
@@ -1594,6 +1606,16 @@ class FreefallWindowsClient:
                     msg = "已打开 Freedive 设置页面。" if self_act == "settings" else "已打开 Freedive 主面板。"
                     self.cb.on_open_ui(self_act)
                     self.cb.on_log("submitted", msg)
+                    self.cb.on_say(msg)
+                    return
+                if tab_act := instant.browser_tab_action(text):
+                    if self.settings.mode != "drive":
+                        msg = "当前为演练或引导模式，未关闭浏览器标签页。"
+                        self.cb.on_log("preview", msg)
+                        self.cb.on_say(msg)
+                        return
+                    ok, msg = await asyncio.to_thread(utilities.close_browser_tabs, tab_act)
+                    self.cb.on_log("submitted" if ok else "error", msg)
                     self.cb.on_say(msg)
                     return
                 self._voice_started = ended

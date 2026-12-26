@@ -507,3 +507,129 @@ class Steps:
             raise Unverified("Everything 搜索词未能核对，未重复写入。")
         self.search = Search(self.window, term, time.monotonic())
         return f"已核对 Everything 搜索框 · {term}"
+
+
+_TAB_MENU_PATTERNS: dict[str, tuple[str, ...]] = {
+    "other": ("关闭其他标签页", "关闭其他标签", "关闭其它标签页", "Close other tabs", "Close Other Tabs"),
+    "right": ("关闭右侧标签页", "关闭下方标签页", "关闭以下标签页", "Close tabs to the right", "Close tabs below"),
+    "left": ("关闭左侧标签页", "关闭上方标签页", "关闭以上标签页", "Close tabs to the left", "Close tabs above"),
+}
+_BROWSER_EXES = ("msedge.exe", "chrome.exe", "firefox.exe", "brave.exe")
+
+
+def close_browser_tabs(scope: str) -> tuple[bool, str]:
+    """Deterministically close other/right/left tabs in Edge/Chrome/Firefox via UIA (works for vertical & horizontal tabs)."""
+    patterns = _TAB_MENU_PATTERNS.get(scope)
+    if not patterns:
+        return False, "不支持的标签页关闭范围。"
+    if sys.platform != "win32":
+        return False, "仅支持 Windows。"
+    from uiautomation import uiautomation as auto
+    from ..act.win_open import _focus_existing_exe
+
+    with auto.UIAutomationInitializerInThread():
+        root = auto.GetRootControl()
+        fg = auto.GetForegroundControl()
+        fg_name = (fg.Name or "") if fg else ""
+        browser_win = None
+        if fg and any(tok in fg_name.lower() for tok in ("microsoft\u200b edge", "microsoft edge", "google chrome", "mozilla firefox", "brave")):
+            browser_win = fg
+        if browser_win is None:
+            for exe in _BROWSER_EXES:
+                if _focus_existing_exe(exe):
+                    time.sleep(0.2)
+                    break
+            for w in root.GetChildren():
+                wn = (w.Name or "").lower()
+                if any(tok in wn for tok in ("microsoft\u200b edge", "microsoft edge", "google chrome", "mozilla firefox", "brave")):
+                    browser_win = w
+                    break
+        if browser_win is None:
+            return False, "未找到已打开的浏览器窗口。"
+        try:
+            browser_win.SetFocus()
+        except Exception:
+            pass
+        time.sleep(0.15)
+
+        def _collect_tabs(win):
+            tabs = []
+            selected = None
+            def walk(ctrl, depth=0):
+                nonlocal selected
+                if depth > 12:
+                    return
+                try:
+                    if ctrl.ControlTypeName == "TabItemControl":
+                        r = ctrl.BoundingRectangle
+                        if r.width() > 0 and r.height() > 0:
+                            is_sel = False
+                            try:
+                                is_sel = bool(ctrl.GetSelectionItemPattern().IsSelected)
+                            except Exception:
+                                pass
+                            tabs.append((ctrl, r, is_sel))
+                            if is_sel and selected is None:
+                                selected = (ctrl, r)
+                        return
+                    for ch in ctrl.GetChildren():
+                        walk(ch, depth + 1)
+                except Exception:
+                    return
+            walk(win)
+            return tabs, selected
+
+        tabs, selected = _collect_tabs(browser_win)
+        before = len(tabs)
+        if before <= 1:
+            return True, f"当前浏览器只有 {before} 个标签页，无需关闭其他。"
+        if selected is None:
+            selected = (tabs[-1][0], tabs[-1][1])
+        _ctrl, rect = selected
+        cx = (rect.left + rect.right) // 2
+        cy = (rect.top + rect.bottom) // 2
+        auto.RightClick(cx, cy, waitTime=0.4)
+
+        menu_item = None
+        def _scan_menu(ctrl, depth=0):
+            nonlocal menu_item
+            if depth > 10 or menu_item is not None:
+                return
+            try:
+                if ctrl.ControlTypeName == "MenuItemControl":
+                    name = (ctrl.Name or "").strip()
+                    if any(pat in name for pat in patterns):
+                        menu_item = ctrl
+                        return
+                for ch in ctrl.GetChildren():
+                    _scan_menu(ch, depth + 1)
+            except Exception:
+                return
+
+        _scan_menu(browser_win)
+        if menu_item is None:
+            for w in root.GetChildren():
+                if w.ControlTypeName == "MenuControl" or "Chrome_WidgetWin_1" in (w.ClassName or ""):
+                    _scan_menu(w)
+                if menu_item is not None:
+                    break
+        if menu_item is None:
+            auto.SendKeys("{Esc}", waitTime=0.1)
+            return False, "未在标签页右键菜单中找到对应关闭项。"
+        try:
+            mr = menu_item.BoundingRectangle
+            if mr.width() > 0 and mr.height() > 0:
+                auto.Click((mr.left + mr.right) // 2, (mr.top + mr.bottom) // 2, waitTime=0.15)
+            else:
+                menu_item.GetInvokePattern().Invoke()
+        except Exception:
+            auto.SendKeys("{Esc}", waitTime=0.1)
+            return False, "点击标签页菜单项失败。"
+
+        time.sleep(0.35)
+        after_tabs, _ = _collect_tabs(browser_win)
+        after = len(after_tabs)
+        closed = max(0, before - after)
+        if closed > 0:
+            return True, f"已关闭 {closed} 个标签页，当前保留 {after} 个。"
+        return False, "已点击菜单项，但标签页数量未变化（可能有未保存确认框）。"

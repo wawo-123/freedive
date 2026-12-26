@@ -1057,6 +1057,24 @@ def paint_in_paint_app(text: str) -> str:
     return ""
 
 
+def browser_tab_action(text: str) -> str:
+    """Detect deterministic browser bulk tab-close requests ('other', 'right', 'left')."""
+    s = re.sub(r"[\s，。！？、,.!?]", "", (text or "").lower())
+    if not s or not re.search(r"标签", s):
+        return ""
+    if re.search(r"记事本|微信|窗口|应用|程序", s):
+        return ""
+    if not re.search(r"(?:关闭|关掉|清理|清掉|清除|关了)", s):
+        return ""
+    if re.search(r"(?:其他|其它|别的|多余|其余|剩下以外|除此以外)", s):
+        return "other"
+    if re.search(r"(?:右侧|右边|下方|下面|以下)", s):
+        return "right"
+    if re.search(r"(?:左侧|左边|上方|上面|以上)", s):
+        return "left"
+    return ""
+
+
 def self_ui_action(text: str) -> str:
     """Detect requests to open Freedive's own UI (hidden from capture via WDA_EXCLUDEFROMCAPTURE)."""
     raw = (text or "").strip()
