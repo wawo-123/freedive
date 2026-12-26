@@ -65,7 +65,7 @@ class Editor:
             self.value.Value += event.text
 
 
-async def exercise(monkeypatch, phrase, approve=True, switch=False, mode='drive', audio=None):
+async def exercise(monkeypatch, phrase, approve=True, switch=False, mode='drive', audio=None, confirmations=False):
     from freedive.winapp import client as win, focused_edit
     editor = Editor()
     monkeypatch.setitem(sys.modules, 'uiautomation', SimpleNamespace(
@@ -86,7 +86,7 @@ async def exercise(monkeypatch, phrase, approve=True, switch=False, mode='drive'
     session = Session(Config(provider='fake:demo', decider='local'), ws=SimpleNamespace(send=events.put))
     c._ws = SimpleNamespace(send=session.receive)
     try:
-        await session.create(dict(modes=[mode], mode=mode, drive_consent=True, confirmations=False,
+        await session.create(dict(modes=[mode], mode=mode, drive_consent=True, confirmations=confirmations,
                                   capabilities=['desktop.handoff', 'focused.edit']))
         for _ in range(2):
             await c._handle_event(json.loads(await events.get()))
@@ -128,9 +128,14 @@ class TestVoiceAction:
         assert editor.value.Value == expected and len(editor.events)==1
         cb.on_log.assert_any_call('submitted','已核对输入内容，未发送')
 
+    def test_enter_without_confirmation_when_disabled(self, monkeypatch):
+        ed, cb = asyncio.run(exercise(monkeypatch, '回车。', confirmations=False))
+        cb.on_confirm_request.assert_not_called()
+        assert [e.kind for e in ed.events] == ['key_down', 'key_up']
+
     @pytest.mark.parametrize('approved', [True,False])
     def test_enter(self, monkeypatch, approved):
-        ed, cb = asyncio.run(exercise(monkeypatch,'回车。',approve=approved))
+        ed, cb = asyncio.run(exercise(monkeypatch, '回车。', approve=approved, confirmations=True))
         cb.on_confirm_request.assert_called_once()
         assert [e.kind for e in ed.events] == (['key_down','key_up'] if approved else [])
 

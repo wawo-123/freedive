@@ -302,7 +302,7 @@ class SessionBrain(Brain):
             self._done_summary = None
             deny_reason = str(timing.extra.get("reason") or "safety policy")
             self._deny_count = getattr(self, "_deny_count", 0) + 1
-            if self._deny_count >= 2:
+            if self.cfg.video_edit or "not confirmed" in deny_reason or self._deny_count >= 2:
                 self.interrupt("command denied")
                 self.killswitch.trigger("command denied by safety gate")
             else:

@@ -1574,6 +1574,9 @@ class FreefallWindowsClient:
                 if actionable_barge:
                     self.cb.on_log("voice", f"全双工插话：已打断旧任务，切换执行「{text[:48]}」")
                     generation = await self._preempt_for_voice()
+                elif self._confirm_active:
+                    self._voice_error(f"听到“{text[:52]}”，上一条操作仍在等待确认（可点确认/取消，或连按两次 Esc 取消）。")
+                    return
                 else:
                     self._voice_error(f"听到“{text[:52]}”，当前任务仍在执行，这句话未执行。可说“停止”或连按两次 Esc。")
                     return

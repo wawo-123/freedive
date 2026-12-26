@@ -1035,7 +1035,7 @@ class Session:
                     b.executor.resume_paint_id = resume_paint_id
                 if edit_id:
                     b.executor.edit_id = edit_id
-                    if intent.check_edit and self.mode == "drive":
+                    if intent.check_edit and self.mode == "drive" and (self.confirmations or intent.kind != "press"):
                         b.gate.edit_confirmation = ("回车可能提交当前内容，确认按回车？" if intent.kind == "press"
                                                     else "这句话可能是条件句。确认只输入以下内容？")
                         b.gate.confirmations = True

@@ -1047,7 +1047,7 @@ class Brain:
             turn > 1
             and not game
             and not self.cfg.guide
-            and self.provider.supports_images
+            and getattr(self.provider, "supports_images", True)
             and self._prev_sent_jpeg is not None
         ):
             delta = check_frame_delta(
@@ -1088,7 +1088,7 @@ class Brain:
                     )
         self._prev_sent_jpeg = frame.jpeg
         self.feedback = []
-        if turn == 1 and self.speech_context and self.provider.supports_images:
+        if turn == 1 and self.speech_context and getattr(self.provider, "supports_images", True):
             history, timeline = self.speech_context.for_turn(frame)
             frames = [*history, frame]
             context += timeline
@@ -1115,7 +1115,7 @@ class Brain:
             and before_frame is not None
             and before_frame.jpeg != frame.jpeg
             and 0 <= (frame.t - before_frame.t) <= 15.0
-            and self.provider.supports_images
+            and getattr(self.provider, "supports_images", True)
         ):
             images = [before_frame, display_frame]
             context += (
