@@ -581,7 +581,9 @@ class Brain:
         self._showed = True
         if cmd.verb == "inspect":
             self._inspected = True
-        elif self._inspected and not self.cfg.guide and cmd.verb in MUTATING:
+        elif self._inspected and not self.cfg.guide and cmd.verb in (
+            "click", "double", "drag", "type", "el_press", "el_type", "el_rclick"
+        ):
             # Never execute blind clicks/keys right after `inspect` before the model sees the zoom crop.
             if assessment is not None:
                 assessment.cancel()
@@ -991,9 +993,9 @@ class Brain:
                 ):
                     self.table = recent
                 else:
-                    current = await self.elements.wait_for(frame.seq, frame.width, frame.height, timeout=0.12)
-                    if current and (current.frame_seq == frame.seq or (
-                        current.fits(frame.width, frame.height) and time.monotonic() - current.t < 0.8
+                    current = await self.elements.wait_for(frame.seq, frame.width, frame.height, timeout=0.42)
+                    if current and (current.frame_seq >= frame.seq or (
+                        current.fits(frame.width, frame.height) and time.monotonic() - current.t < 1.2
                     )):
                         self.table = current
             else:
@@ -1404,6 +1406,7 @@ class Brain:
             commands=n_cmds,
             drawn=self._turn_drawn,
             images=len(images),
+            elements=len(table) if table else 0,
             text="".join(text_parts),
             prose=parser.prose[-5:],
             ttft_ms=ttft,

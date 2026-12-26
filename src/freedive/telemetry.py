@@ -93,7 +93,7 @@ class PlanLog:
         if kind == "turn_done":
             counts = {key: fields.get(key, 0) for key in ("turn", "commands", "drawn")}
             if all(type(n) is int and n >= 0 for n in counts.values()):
-                for num_key in ("images", "input_tokens", "cached_tokens", "output_tokens"):
+                for num_key in ("images", "elements", "input_tokens", "cached_tokens", "output_tokens"):
                     val = fields.get(num_key)
                     if type(val) is int and val >= 0:
                         counts[num_key] = val

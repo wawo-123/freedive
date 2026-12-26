@@ -13,7 +13,7 @@ A **Windows community port (`freedive-win`)** built on [walidboulanouar/freefall
 > 3. **Text-to-Speech (TTS, free & no key by default)** — v0.2.1 defaults to **Microsoft Neural Edge TTS** (`zh-CN-XiaoxiaoNeural`, plus Xiaoyi/Yunxi/Yunjian/Yunyang/Aria/Guy) with automatic SAPI5 offline fallback. Only OpenAI-compatible cloud TTS requires a key.
 > 4. **(Optional) Painting / Image API** — under **Settings → Painting** (leave blank to reuse Main Brain).
 
-1. **Desktop App (Recommended)**: Double-click `start_freedive.bat` (or install `Freedive-Windows-0.2.1-x64.msi`), or run:
+1. **Desktop App (Recommended)**: Double-click `start_freedive.bat` (or install `Freedive-Windows-0.2.2-x64.msi`), or run:
    ```powershell
    uv run freedive-app
    ```

@@ -2061,7 +2061,9 @@ class FreefallWindowsClient:
                 if (uia_payload is not None and self._connected and self._ws is connection
                         and hwnd_i and focused_edit.foreground() == hwnd_i):
                     if self._last_frame and self._last_frame.seq > seq_i:
-                        if self._last_frame.jpeg != jpeg_i or self._frame_windows.get(self._last_frame.seq) != hwnd_i:
+                        # Only discard when the foreground window changed; never drop a valid
+                        # UIA table just because a caret/GIF/ad blinked inside the same window.
+                        if self._frame_windows.get(self._last_frame.seq) not in (None, hwnd_i):
                             self._last_uia_t = 0
                             if self._speech_window and self._capture_now:
                                 self._capture_now.set()

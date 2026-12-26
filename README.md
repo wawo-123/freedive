@@ -129,7 +129,7 @@
 > **Easiest recommended combo (2 API keys total)**: `Main Brain = DeepSeek V4.1 Flash key` + `Cloud STT = Doubao Seed-ASR 2.0 key` + `TTS = free Microsoft Neural Voice`.
 
 ### 1. Install & Launch
-- **Standalone MSI Installer (Recommended)**: Download `Freedive-Windows-0.2.1-x64.msi` from [Releases](https://github.com/wawo-123/freedive/releases) and run it (CPython 3.13 + Edge Neural TTS + native runtime bundled).
+- **Standalone MSI Installer (Recommended)**: Download `Freedive-Windows-0.2.2-x64.msi` from [Releases](https://github.com/wawo-123/freedive/releases) and run it (CPython 3.13 + Edge Neural TTS + native runtime bundled).
 - **Run from Source**:
   ```powershell
   git clone https://github.com/wawo-123/freedive.git

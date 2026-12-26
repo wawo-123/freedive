@@ -13,7 +13,7 @@
 > 3. **语音播报（TTS，默认免费免 Key）**：v0.2.1 默认采用 **微软神经自然语音（Edge Neural）**（`zh-CN-XiaoxiaoNeural` 晓晓，可选晓伊/云希/云健/云扬等），无需 API Key，断网自动回退 SAPI5；仅 OpenAI 兼容云端 TTS 需要额外 Key。
 > 4. **（可选）绘画设计 / 生图模型 API**：在 **设置 → 绘画** 配置，留空则复用主大脑。
 
-1. **桌面端（推荐）**：双击 `start_freedive.bat`（或安装发布版 `Freedive-Windows-0.2.1-x64.msi`），或在终端运行：
+1. **桌面端（推荐）**：双击 `start_freedive.bat`（或安装发布版 `Freedive-Windows-0.2.2-x64.msi`），或在终端运行：
    ```powershell
    uv run freedive-app
    ```
