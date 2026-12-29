@@ -32,6 +32,18 @@
 | --- | --- |
 | ![Live voice captions](docs/listening.png) | ![Verified calculator receipt](docs/receipt.png) |
 
+### What changed in v0.2.3
+
+Spent the last round running real audio through everyday workflows and fixing the rough edges that kept showing up:
+
+- **Voice stop actually stops now**: Saying "stop", "cancel", or the Chinese equivalents mid-task used to get queued behind the running task instead of interrupting it. It cancels immediately now, and the brief race where a finished task still looked busy for the next command is gone.
+- **Fewer false triggers on streaming voice**: Hooked filler filtering, incomplete-fragment checks, and command homophone repair into the streaming WebSocket ASR path, and blocked `Amara` / community subtitle hallucinations.
+- **Honest window closing & save prompts**: Unsaved Paint/Notepad windows check UIA buttons and wait for you unless you explicitly say not to save. Elevated windows like Task Manager report the real permission limit instead of faking a save dialog or claiming an already-open app never appeared.
+- **Windows 11 Paint, saving, and Office/PowerShell**: Fixed `capture_artwork()` comparing `ImageGrab` `ClientRect` sizes against `GetWindowRect` on maximized Win11 Paint so pixel checks actually run again. Added more instant shapes, retry handling when a model loops on freehand strokes, proper `CREATE_NEW_CONSOLE` launches for PowerShell/cmd, `Word`/`Excel`/`PPT`/`WPS` aliases, and `Downloads`/`.txt` support for voice saving.
+- **Overlay ink on live screens**: Stopped `stale_target` from silently dropping non-mutating overlay shapes (`heart`, `star`, `circle`, `arrow`, `highlight`) when the desktop has animations or live graphs.
+
+Local silent PCM16 verification on Windows 11 before tagging: core scenarios 42/42, browser 30/30, complex vision QA (charts, geometry + 18px fine print, IDE tracebacks, diagram counting) 15/15, save/art/guards/barge-in 12/12, task/process (non-elevated foreground) 13/14, PowerShell coding + Office 11/12, and 444 pytest passing.
+
 ---
 
 ## Live Demos & Painting Showcase
