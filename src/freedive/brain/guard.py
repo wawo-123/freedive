@@ -275,6 +275,25 @@ MODAL_RISK_RE = re.compile(
     r"do you want to allow|save changes\?|are you sure you want to delete)", re.I,
 )
 
+# Save-confirmation dialogs (Notepad/Paint/Office) are NOT security/payment risks.
+# When the user explicitly asks to save, discard, or cancel, let that reply proceed!
+SAVE_DIALOG_RE = re.compile(r"是否保存|save changes\?", re.I)
+SAVE_DIALOG_REPLY_RE = re.compile(
+    r"不保?保存|不要保存|别保存|放弃保存|不用保存|别存了?|直接保存|帮我保存|点击?保存|选(?:择)?不保存|"
+    r"选(?:择)?保存|点不保存|点取消|点击?取消|取消弹窗|算了|关掉(?:这个)?弹窗|关闭(?:这个)?弹窗|"
+    r"\b(?:don'?t\s+save|do\s+not\s+save|discard|save(?:\s+it)?|cancel)\b",
+    re.I,
+)
+
+
+def is_save_dialog(risk: str | None) -> bool:
+    return bool(risk and SAVE_DIALOG_RE.search(risk))
+
+
+def is_save_dialog_reply_allowed(risk: str | None, task: str | None) -> bool:
+    """True only when `risk` is a save-confirmation dialog AND the user explicitly answered it."""
+    return is_save_dialog(risk) and bool(task and SAVE_DIALOG_REPLY_RE.search(task))
+
 
 def detect_risky_modal(elements: object | None) -> str | None:
     """Return the first high-risk modal dialog label detected in an ElementTable or element list."""

@@ -198,6 +198,35 @@ def test_close_command_grammar_and_protected_guard():
     assert any("blocked: close safety guard" in c for c in brain.confirmed)
 
 
+def test_save_dialog_vs_high_risk_modal_policy():
+    from freedive.act.win_close import detect_save_policy
+    from freedive.brain.guard import is_save_dialog, is_save_dialog_reply_allowed
+
+    assert is_save_dialog("是否保存") is True
+    assert is_save_dialog("Save changes?") is True
+    assert is_save_dialog("安全验证") is False
+    assert is_save_dialog("确认支付") is False
+
+    # User explicitly answering a save dialog -> allowed!
+    assert is_save_dialog_reply_allowed("是否保存", "不保存") is True
+    assert is_save_dialog_reply_allowed("是否保存", "不要保存") is True
+    assert is_save_dialog_reply_allowed("是否保存", "点取消") is True
+    assert is_save_dialog_reply_allowed("Save changes?", "关闭画图不要保存") is True
+    # User did NOT specify save/discard -> must NOT silently discard!
+    assert is_save_dialog_reply_allowed("是否保存", "关闭记事本") is False
+    assert is_save_dialog_reply_allowed("是否保存", "关闭画图") is False
+    # High-risk security/payment/delete modals stay 100% hard-stopped!
+    assert is_save_dialog_reply_allowed("安全验证", "不保存") is False
+    assert is_save_dialog_reply_allowed("确认支付", "确认") is False
+    assert is_save_dialog_reply_allowed("确认删除", "取消") is False
+
+    assert detect_save_policy("关闭画图不要保存") == "dont_save"
+    assert detect_save_policy("关掉记事本，别保存") == "dont_save"
+    assert detect_save_policy("先保存再关闭记事本") == "save"
+    assert detect_save_policy("关闭记事本") is None
+
+
+
 def test_taskmgr_aliases_and_client_re_import():
     from freedive.act.win_open import resolve_target
     from freedive.brain.loop import _close_targets_arrived
@@ -289,3 +318,161 @@ def test_filler_scroll_and_skip_click_after_inspect():
     assert res.status == "done"
     assert not any(e.kind in ("mouse_down", "click") for e in backend.posted)
     assert any("skip" in c and "inspect zoom" in c for c in brain.confirmed)
+
+
+def test_close_target_never_fabricates_save_dialog_without_buttons(monkeypatch):
+    import ctypes
+    from freedive.act import win_close
+
+    monkeypatch.setattr(win_close.sys, "platform", "win32")
+    monkeypatch.setattr(win_close, "_match_windows", lambda name, allow_protected=False: [(12345, "taskmgr.exe", "任务管理器")])
+    monkeypatch.setattr(win_close, "_find_save_dialog_buttons", lambda hwnd: [])
+    monkeypatch.setattr(win_close, "_is_window_elevated_mismatch", lambda hwnd: True)
+    monkeypatch.setattr(win_close, "_pid_for_hwnd", lambda hwnd: 9999)
+
+    class _FakeUser32:
+        def PostMessageW(self, *_a):
+            return 0
+        def IsWindow(self, _h):
+            return True
+        def IsWindowVisible(self, _h):
+            return True
+        def GetForegroundWindow(self):
+            return 12345
+
+    class _FakeWindll:
+        user32 = _FakeUser32()
+
+    monkeypatch.setattr(ctypes, "windll", _FakeWindll(), raising=False)
+    monkeypatch.setattr(win_close.time, "sleep", lambda _s: None)
+    orig_mono = win_close.time.monotonic
+    calls = {"n": 0}
+    def _mono():
+        calls["n"] += 1
+        return calls["n"] * 0.5
+    monkeypatch.setattr(win_close.time, "monotonic", _mono)
+    try:
+        ok, msg = win_close.close_target("任务管理器")
+    finally:
+        monkeypatch.setattr(win_close.time, "monotonic", orig_mono)
+    assert ok is False
+    assert "保存" not in msg
+    assert "管理员权限" in msg
+
+
+def test_guide_retries_when_heart_annotation_emits_done_without_ink():
+    brain, _p, _b, _ = make(
+        ['done "ok"\n', 'heart 500 500 90 "爱心"\ndone "已画好"\n'],
+        max_turns=3, early_done_threshold=None, verify_done=False, guide=True,
+    )
+    res = asyncio.run(brain.run("在屏幕上画一个爱心"))
+    assert res.status == "done"
+    assert any("heart 500 500 90" in c for c in brain.confirmed)
+
+
+def test_ink_verbs_not_stale_on_animated_pixels():
+    from freedive.commands import parse_line
+    from freedive.server.dispatch import stale
+    from freedive.types import Frame
+
+    f1 = Frame(seq=1, t=0.0, width=960, height=540, jpeg=b"frame-a", meta={"display": 0})
+    f2 = Frame(seq=2, t=5.0, width=960, height=540, jpeg=b"frame-b", meta={"display": 0})
+    f_geo = Frame(seq=3, t=5.0, width=1280, height=720, jpeg=b"frame-c", meta={"display": 0})
+
+    for line in ('heart 500 500 90 "爱心"', 'star 480 270 60 "五角星"', 'circle 300 200 40 "圆"'):
+        cmd = parse_line(line, width=960, height=540)
+        assert stale(cmd, f1, f2, 5.0) is False
+        assert stale(cmd, f1, f_geo, 5.0) is True
+
+
+def test_partial_close_with_save_dialog_returns_false(monkeypatch):
+    import ctypes
+    from freedive.act import win_close
+
+    monkeypatch.setattr(win_close.sys, "platform", "win32")
+    monkeypatch.setattr(
+        win_close,
+        "_match_windows",
+        lambda name, allow_protected=False: [(101, "notepad.exe", "a.txt"), (102, "notepad.exe", "b.txt")],
+    )
+    monkeypatch.setattr(win_close, "_find_save_dialog_buttons", lambda hwnd: ["保存", "不保存", "取消"])
+    monkeypatch.setattr(win_close, "_pid_for_hwnd", lambda hwnd: 555)
+
+    class _FakeUser32:
+        def PostMessageW(self, *_a):
+            return 1
+        def IsWindow(self, h):
+            return h == 102
+        def IsWindowVisible(self, h):
+            return h == 102
+        def GetForegroundWindow(self):
+            return 102
+
+    class _FakeWindll:
+        user32 = _FakeUser32()
+
+    monkeypatch.setattr(ctypes, "windll", _FakeWindll(), raising=False)
+    monkeypatch.setattr(win_close.time, "sleep", lambda _s: None)
+    orig_mono = win_close.time.monotonic
+    calls = {"n": 0}
+    def _mono():
+        calls["n"] += 1
+        return calls["n"] * 0.5
+    monkeypatch.setattr(win_close.time, "monotonic", _mono)
+    try:
+        ok, msg = win_close.close_target("记事本")
+    finally:
+        monkeypatch.setattr(win_close.time, "monotonic", orig_mono)
+    assert ok is False
+    assert "已关闭 1 个" in msg and "检测到保存提示" in msg
+
+
+def test_office_aliases_resolve_ppt_and_skip_folder_shadow():
+    from freedive.act import win_open
+
+    assert win_open.resolve_target("ppt") is not None
+    assert "powerpnt" in win_open.resolve_target("ppt")[1].lower()
+    wps_res = win_open.resolve_target("wps")
+    assert wps_res is not None
+    assert wps_res[0] in ("exe", "shortcut")
+
+
+def test_instant_shape_presets_new_shapes_and_colors():
+    from freedive.painter.shapes import instant_shape_plan
+
+    for phrase, min_strokes, expect_rgb in [
+        ("画一个棕色的平行四边形", 1, (185, 122, 87)),
+        ("画一个金色的太阳", 9, (255, 201, 14)),
+        ("画一个天蓝色的半圆", 1, (153, 217, 234)),
+        ("画一个笑脸", 4, (31, 35, 40)),
+        ("画一个深绿色的对勾", 1, (20, 108, 67)),
+        ("画一个月亮", 1, (255, 201, 14)),
+    ]:
+        plan = instant_shape_plan(phrase)
+        assert plan is not None, phrase
+        assert len(plan.strokes) >= min_strokes, phrase
+        assert expect_rgb in plan.palette, (phrase, plan.palette)
+
+
+def test_voice_stop_command_and_amara_hallucination():
+    from freedive.server.session import is_stop_command
+    from freedive.audio.speech_guard import speech_issue
+    from freedive import instant
+
+    for s in ("停", "停下", "停止任务", "别动", "取消", "算了", "暂停一下", "stop", "cancel"):
+        assert is_stop_command(s) is True, s
+    for s in ("打开记事本", "不要保存", "把反重力关了", "画一个太阳"):
+        assert is_stop_command(s) is False, s
+
+    assert speech_issue("字幕由Amara.org社区提供")
+    assert speech_issue("字幕由社区志愿者提供")
+    assert speech_issue("谢谢观看，请点赞关注")
+    assert speech_issue("输入字幕由我提供") == ""
+
+    it_dl = instant.match("把文件保存到下载叫test_note")
+    assert it_dl is not None and it_dl.text.endswith("\\Downloads\\test_note.txt")
+    assert "press control+a" in it_dl.lines
+    it_art = instant.match("把这幅画保存到桌面叫my_art")
+    assert it_art is not None and it_art.text.endswith("\\Desktop\\my_art.png")
+    it_us = instant.match("把文件保存到桌面叫freedive下划线save下划线test")
+    assert it_us is not None and it_us.text.endswith("\\Desktop\\freedive_save_test.txt")

@@ -32,8 +32,9 @@ from typing import Protocol
 import httpx
 
 from .asr_corrector import correct_command_text
+from .dsp import condition_speech_pcm16, pcm16_rms
 from .notepad import repair_app_prefix
-from .voice_commands import repair_spoken_command
+from .voice_commands import correct_shortcut_phrase, repair_spoken_command
 from .speech_guard import broadcast_issue, is_repetition_loop
 from ..config import Config, split_spec
 from ..providers._http import _safe_error_text, client
@@ -201,6 +202,26 @@ class DoubaoASRTranscription:
         self.base_url = (base_url or self.DEFAULT_URL).strip()
         self.last_ms = 0.0
         self._drop_corpus = False
+        self.used_fallback = False
+
+    def _local_fallback(self, pcm: bytes, rate: int) -> str:
+        """Hybrid local fallback when cloud ASR returns empty/errors on real speech."""
+        if os.environ.get("FREEFALL_DISABLE_STT_FALLBACK") == "1":
+            return ""
+        pref = os.environ.get("FREEFALL_STT_FALLBACK", "").strip().lower()
+        try:
+            if pref.startswith(("qwen3-asr", "qwen-asr")):
+                alias = pref.split(":", 1)[1] if ":" in pref else "0.6b"
+                return Qwen3ASRTranscription(alias)._transcribe_sync(pcm, rate)
+            # Prefer an already-warm Qwen3-ASR worker (zero cold-start, best Chinese dialect accuracy).
+            with _QWEN_LOCK:
+                q_worker = _QWEN_WORKER
+            if q_worker is not None and q_worker._proc is not None and q_worker._proc.poll() is None:
+                alias = "1.7b" if "1.7b" in q_worker.model_id.lower() else "0.6b"
+                return Qwen3ASRTranscription(alias)._transcribe_sync(pcm, rate)
+            return FasterWhisperTranscription("small")._transcribe_sync(pcm, rate)
+        except Exception:
+            return ""
 
     @staticmethod
     def _resample_to_16k(pcm: bytes, rate: int) -> tuple[bytes, int]:
@@ -219,13 +240,17 @@ class DoubaoASRTranscription:
         return np.clip(arr16, -32768.0, 32767.0).astype("<i2").tobytes(), 16000
 
     async def transcribe(self, pcm: bytes, rate: int) -> str:
+        self.used_fallback = False
         if not self._token:
             raise DoubaoASRError("missing_key")
-        trimmed = _trim_silence_pcm(pcm, rate)
+        conditioned = condition_speech_pcm16(pcm, rate, target_peak=23000.0, max_gain=4.0, min_rms=120.0)
+        trimmed = _trim_silence_pcm(conditioned, rate)
         if not trimmed:
             return ""
         pcm16, out_rate = self._resample_to_16k(trimmed, rate)
         audio_b64 = base64.b64encode(pcm_to_wav(pcm16, out_rate)).decode("ascii")
+        raw_rms = pcm16_rms(pcm16)
+        has_real_speech = len(pcm16) >= 16000 * 2 * 0.45 and raw_rms >= 250.0
         headers = {
             "Content-Type": "application/json",
             "X-Api-Resource-Id": self.resource_id,
@@ -262,7 +287,24 @@ class DoubaoASRTranscription:
                         self._drop_corpus = True
                         req_body.pop("corpus", None)
                         continue
-                    return _doubao_result(resp)
+                    text = _doubao_result(resp)
+                    # Volcengine flash ASR occasionally returns 20000003 (silent) in ~100ms
+                    # on real speaker-mic speech. Retry once with HPF + -3 dBFS AGC + 150ms pad.
+                    if not text and attempt == 0 and has_real_speech:
+                        req_body.pop("corpus", None)
+                        boosted = condition_speech_pcm16(
+                            pcm, rate, target_peak=23000.0, max_gain=6.0, min_rms=120.0, pad_ms=150
+                        )
+                        full16, full_rate = self._resample_to_16k(boosted, rate)
+                        payload["audio"]["data"] = base64.b64encode(pcm_to_wav(full16, full_rate)).decode("ascii")
+                        headers["X-Api-Request-Id"] = str(uuid.uuid4())
+                        continue
+                    if not text and has_real_speech:
+                        fb = await asyncio.to_thread(self._local_fallback, conditioned, rate)
+                        if fb:
+                            self.used_fallback = True
+                            return fb
+                    return text
                 except httpx.TimeoutException:
                     error = DoubaoASRError("timeout")
                 except (httpx.NetworkError, httpx.RemoteProtocolError):
@@ -274,6 +316,11 @@ class DoubaoASRTranscription:
                 if error.kind == "rate_limit" and resp.headers.get("Retry-After"):
                     raise error from None
                 if attempt or not error.retryable:
+                    if has_real_speech and error.kind in {"timeout", "network", "server", "rate_limit"}:
+                        fb = await asyncio.to_thread(self._local_fallback, conditioned, rate)
+                        if fb:
+                            self.used_fallback = True
+                            return fb
                     raise error from None
                 await asyncio.sleep(0.25)
         finally:
@@ -581,10 +628,47 @@ _HALLUCINATIONS = (
 )
 
 
+_ZH_TRAD_MAP = str.maketrans(
+    "頁標籤開關閉視窗設搜尋滾捲複製貼撤銷螢鎖換點擊雙網電腦夾盤音頻臺裡個為這說聽寫檔軟體確認刪選瀏覽檢調節時鐘後來發問嗎會讓給進過還動將應該線邊數書長門間萬與專業東風飛買賣話語讀請謝議轉輕連無對頭類單實際號總結經維護創建啟終端緩",
+    "页标签开关闭视窗设搜寻滚卷复制贴撤销萤锁换点击双网电脑夹盘音频台里个为这说听写档软件确认删选浏览检调节时钟后来发问吗会让给进过还动将应该线边数书长门间万与专业东风飞买卖话语读请谢议转轻连无对头类单实际号总结经维护创建启终端缓",
+)
+
+# Command-start Whisper slips seen on regional accents / fast speech.
+_CMD_START_SLIPS = (
+    (re.compile(r"^(?:大开|大凯|发开)(?=[\u3400-\u9fffA-Za-z])"), "打开"),
+    (re.compile(r"^(?:管逼|关逼|关避|管兵)[，,、\s]*(?=[\u3400-\u9fffA-Za-z])"), "关闭"),
+    (re.compile(r"^望上(?=滑|滚|翻)"), "往上"),
+    (re.compile(r"^望下(?=滑|滚|翻)"), "往下"),
+    (re.compile(r"^放放(?=(?:向|往)(?:上|下))"), "慢慢"),
+    (re.compile(r"^管慢(?=(?:向|往)(?:上|下))"), "缓慢"),
+)
+_EXACT_SHORT_SLIPS = {
+    "保随一下": "保存一下",
+    "索平": "锁屏",
+    "锁片": "锁屏",
+    "夜内查找": "页内查找",
+    "又分屏": "右分屏",
+    "接评": "截屏",
+    "追效花闯扣": "最小化窗口",
+    "追小花闯扣": "最小化窗口",
+    "切换闯扣": "切换窗口",
+    "打开支户": "打开知乎",
+    "打开键贴板": "打开剪贴板",
+    "打开剪印": "打开剪映",
+    "打开导播": "打开豆包",
+    "新界标签页": "新建标签页",
+    "回到第一步": "回到底部",
+    "往上滑脸": "往上滑了",
+    "往下缓一下": "往下滑一下",
+    "向上混动三次": "向上滚动三次",
+}
+
+
 def _filter_whisper_text(text: str) -> str:
     s = text.strip()
     if not s:
         return ""
+    s = s.translate(_ZH_TRAD_MAP)
     stripped = s.strip("。，、！？.,!?;: \t\r\n")
     if len(stripped) <= 1 and stripped != "停":
         return ""
@@ -592,8 +676,25 @@ def _filter_whisper_text(text: str) -> str:
         return ""
     if any(stripped.casefold().startswith(bad.casefold()) for bad in _HALLUCINATIONS):
         return ""
+    for pat, repl in _CMD_START_SLIPS:
+        s = pat.sub(repl, s)
+    stripped_after = s.strip("。，、！？.,!?;: \t\r\n")
+    if stripped_after in _EXACT_SHORT_SLIPS:
+        trail = s[len(s.rstrip("。.!！")):]
+        s = _EXACT_SHORT_SLIPS[stripped_after] + trail
+    # Also fix second-clause `再大凯/再大开/在大凯` -> `再打开`
+    s = re.sub(r"([，,]\s*)(?:在|再|然后|接着)(?:大开|大凯)(?=[\u3400-\u9fffA-Za-z])", r"\1再打开", s)
+    s = re.sub(r"^(在屏幕上)换(?=(?:一个|一颗|个|颗)?(?:爱心|爱信|心形|五角星|星星|圆|圈|框|箭头))", r"\1画", s)
+    s = re.sub(r"^(在屏幕上画(?:一个|一颗|个|颗)?)爱信(?=[。.!！]?$)", r"\1爱心", s)
+    s = re.sub(r"^毕竟(?=搜索)", "必应", s)
+    s = re.sub(r"^((?:用)?)\s*剪笔(?=画)", r"\1简笔", s)
+    s = re.sub(r"^((?:水墨|水落|国画|油画|水彩|素描|简笔画)风格)[化换](?=[\u3400-\u9fff]{1,12}[。！!]?$)", r"\1画", s)
+    s = re.sub(r"^水落风格", "水墨风格", s)
+    s = re.sub(r"(算\s*[一二两三四五六七八九十\d]+)成一([一二两三四五六七八九十\d]+)", r"\1乘以\2", s)
+    s = re.sub(r"(算\s*[一二两三四五六七八九十\d]+)锦([一二两三四五六七八九十\d]+)", r"\1减\2", s)
     s = repair_app_prefix(s)
     s = repair_spoken_command(s)
+    s = correct_shortcut_phrase(s)
     # Correct only the command prefix, never numbers or the dictated body.
     s = re.sub(r"^((?:请|帮我)?在这个)矿(?=(?:内|里|中)输入)", r"\1框", s)
     s = re.sub(r"^((?:请|帮我)?用)(?:计时|计事|记时|记事)本计下", r"\1记事本记下", s)
@@ -615,7 +716,7 @@ class FasterWhisperTranscription:
 
     # Whisper treats initial_prompt as preceding speech. Avoid complete example
     # commands and keep application-specific vocabulary out of unrelated decoders.
-    _ZH_PROMPT = "简体中文，标点符号。记事本、输入框、浏览器、画图、运笔、时间线、微信、B站。Vivado、Vitis、MATLAB、Altium、VS Code、PyCharm、GitHub、Chrome、Steam、ChatGPT、Antigravity、DeepSeek。"
+    _ZH_PROMPT = "简体中文，标点符号。记事本、计算器、画图、浏览器、设置、标签页、复制、粘贴、分屏、截屏、剪贴板、微信、豆包、B站、Vivado、MATLAB、VS Code、GitHub、Chrome、DeepSeek。"
     _EDITOR_PROMPT = "简体中文。在剪映里编辑视频。时间线、播放头、帧、三帧、五帧、剪辑点、关键帧、字幕、片段、预览、片头、片尾。"
 
     _NOTEPAD_PROMPT = (
@@ -679,7 +780,14 @@ class FasterWhisperTranscription:
         get_vad_model()
         self._infer(np.zeros(4000, dtype=np.float32))
 
+    _PROMPT_EN_TOKENS = frozenset(
+        tok.lower() for tok in re.findall(r"[A-Za-z][A-Za-z0-9 ]*", _ZH_PROMPT)
+    )
+    _MINIMAL_PROMPT = "以下是简体中文普通话。"
+
     def _run_model(self, model, audio, *, partial=False) -> str:
+        import numpy as np
+
         # PTT and hands-free clips already isolate speech; only invoke Silero VAD on long >10s recordings.
         use_vad = len(audio) > 16000 * 10
         if self.notepad:
@@ -688,12 +796,13 @@ class FasterWhisperTranscription:
             init_prompt = self._EDITOR_PROMPT
         else:
             init_prompt = self._ZH_PROMPT
-            try:
-                from .hotwords import whisper_hotword_prompt
-                init_prompt = whisper_hotword_prompt(self._ZH_PROMPT, max_extra_chars=120)
-            except Exception:
-                pass
-        kwargs: dict = {
+            if os.environ.get("FREEFALL_WHISPER_HOTWORDS") == "1":
+                try:
+                    from .hotwords import whisper_hotword_prompt
+                    init_prompt = whisper_hotword_prompt(self._ZH_PROMPT, max_extra_chars=80)
+                except Exception:
+                    pass
+        base_kwargs: dict = {
             "language": "zh",
             "beam_size": 1 if partial else (4 if self.device == "cuda" else 2),
             "best_of": 1,
@@ -704,17 +813,57 @@ class FasterWhisperTranscription:
             "initial_prompt": init_prompt,
         }
         if use_vad:
-            kwargs["vad_parameters"] = {"min_silence_duration_ms": 400, "speech_pad_ms": 200}
-        segments, _info = model.transcribe(audio, **kwargs)
-        # A command with a low-confidence fragment might lose a negation. Reject
-        # the entire utterance instead of executing a shortened instruction.
-        parts = []
-        for seg in segments:
-            if (seg.no_speech_prob >= 0.60 or seg.avg_logprob < -1.05
-                    or getattr(seg, "compression_ratio", 0.0) > 2.4):
-                return ""
-            parts.append(seg.text)
-        result = _filter_whisper_text("".join(parts))
+            base_kwargs["vad_parameters"] = {"min_silence_duration_ms": 400, "speech_pad_ms": 200}
+
+        # Very short (<= 1.2s) real-mic commands like "复制" naturally score ~-1.08.
+        min_logprob = -1.20 if len(audio) <= int(16000 * 1.2) else -1.05
+
+        def _decode(prompt: str, beam: int | None = None) -> tuple[str, float, float, bool]:
+            kw = dict(base_kwargs, initial_prompt=prompt)
+            if beam is not None:
+                kw["beam_size"] = beam
+            segs, _info = model.transcribe(audio, **kw)
+            parts: list[str] = []
+            max_ns = 0.0
+            min_lp = 0.0
+            rejected = False
+            for seg in segs:
+                ns = float(getattr(seg, "no_speech_prob", 0.0))
+                lp = float(getattr(seg, "avg_logprob", 0.0))
+                cr = float(getattr(seg, "compression_ratio", 0.0))
+                max_ns = max(max_ns, ns)
+                min_lp = min(min_lp, lp) if parts else lp
+                if ns >= 0.60 or lp < min_logprob or cr > 2.4:
+                    rejected = True
+                    break
+                parts.append(seg.text)
+            return "".join(parts), max_ns, min_lp, rejected
+
+        raw_text, max_ns, min_lp, rejected = _decode(init_prompt)
+        if not partial and not self.notepad and not self.editor and init_prompt == self._ZH_PROMPT:
+            bare = raw_text.strip("。，、！？.,!?;: \t\r\n").lower()
+            is_prompt_leak = (
+                not rejected
+                and len(audio) <= int(16000 * 1.6)
+                and bare in self._PROMPT_EN_TOKENS
+                and (max_ns > 0.15 or min_lp < -0.55)
+            )
+            if isinstance(audio, (bytes, bytearray, memoryview)):
+                rms = 0.0
+            else:
+                rms = float(np.sqrt(np.mean(np.square(audio)))) if len(audio) else 0.0
+            is_high_energy_reject = (
+                (rejected or not bare)
+                and rms >= 0.006
+                and len(audio) >= int(16000 * 0.35)
+            )
+            if is_prompt_leak or is_high_energy_reject:
+                retry_text, _ns2, _lp2, rejected2 = _decode(self._MINIMAL_PROMPT, beam=5 if self.device == "cuda" else 2)
+                if not rejected2 and retry_text.strip():
+                    raw_text, rejected = retry_text, False
+        if rejected:
+            return ""
+        result = _filter_whisper_text(raw_text)
         if self.editor:
             # A complete navigation command has a known unit. Do not infer
             # numbers, edit dictation, or turn a partial match into an action.
@@ -730,6 +879,7 @@ class FasterWhisperTranscription:
         import numpy as np
         if len(trimmed) < int(rate * 2 * 0.15):
             return ""
+        trimmed = condition_speech_pcm16(trimmed, rate, target_peak=23000.0, max_gain=4.0, min_rms=120.0)
         audio = np.frombuffer(trimmed, dtype="<i2").astype(np.float32) / 32768.0
         if rate != 16000 and len(audio) > 1:
             n_out = max(1, int(round(len(audio) * 16000.0 / float(rate))))
@@ -1012,7 +1162,8 @@ class Qwen3ASRTranscription:
             worker.close()
 
     def _transcribe_sync(self, pcm: bytes, rate: int) -> str:
-        trimmed = _trim_silence_pcm(pcm, rate)
+        conditioned = condition_speech_pcm16(pcm, rate, target_peak=23000.0, max_gain=4.0, min_rms=120.0)
+        trimmed = _trim_silence_pcm(conditioned, rate)
         if not trimmed or len(trimmed) < int(rate * 2 * 0.15):
             return ""
         pcm16, out_rate = DoubaoASRTranscription._resample_to_16k(trimmed, rate)
@@ -1022,7 +1173,7 @@ class Qwen3ASRTranscription:
             return ""
         if broadcast_issue(stripped) or is_repetition_loop(stripped):
             return ""
-        return text
+        return _filter_whisper_text(text) or text
 
     async def transcribe(self, pcm: bytes, rate: int) -> str:
         t0 = time.perf_counter()

@@ -177,6 +177,12 @@ _APP_ALIASES: dict[str, list[str]] = {
     "windows terminal": ["wt.exe", "powershell.exe"],
     "终端": ["wt.exe", "powershell.exe", "cmd.exe"],
     "powershell": ["pwsh.exe", "powershell.exe"],
+    "word": ["WINWORD.EXE"],
+    "excel": ["EXCEL.EXE"],
+    "ppt": ["POWERPNT.EXE"],
+    "powerpoint": ["POWERPNT.EXE"],
+    "wps": ["wps.exe", "ksolaunch.exe"],
+    "wps office": ["wps.exe", "ksolaunch.exe"],
     "cmd": ["cmd.exe"],
     "command prompt": ["cmd.exe"],
     "命令行": ["cmd.exe"],
@@ -200,6 +206,7 @@ _APP_ALIASES: dict[str, list[str]] = {
     "edge": ["msedge.exe"],
     "edge浏览器": ["msedge.exe"],
     "microsoft edge": ["msedge.exe"],
+    "微软浏览器": ["msedge.exe"],
     "erjie": ["msedge.exe"],
     "erjie浏览器": ["msedge.exe"],
     "鹅捷浏览器": ["msedge.exe"],
@@ -220,6 +227,10 @@ _APP_ALIASES: dict[str, list[str]] = {
     "code": ["code.cmd", "Code.exe"],
     "豆包": ["Doubao.exe"],
     "doubao": ["Doubao.exe"],
+    "豆包浏览器": ["DoubaoBrowser.exe"],
+    "deepseek": ["DeepSeek Harness.exe"],
+    "deepseek harness": ["DeepSeek Harness.exe"],
+    "深度求索": ["DeepSeek Harness.exe"],
     "settings": ["ms-settings:"],
     "设置": ["ms-settings:"],
 }
@@ -482,11 +493,12 @@ def resolve_target(name: str, *, _allow_phonetic: bool = True) -> tuple[str, str
         return ("folder" if expanded.is_dir() else "exe", str(expanded))
 
     # 2. Local folders, drives, shell locations, and Desktop/Downloads/Documents subfolders
-    # Defer bare `Path.home()/<name>` child directories until AFTER app aliases & shortcuts
-    # so app data folders (e.g. `~/Doubao`, `~/Obsidian`, `~/Cursor`) never shadow the app.
-    folder = resolve_local_folder(cleaned, include_home_children=False)
-    if folder:
-        return ("uri" if folder.startswith("shell:") else "folder", folder)
+    # Defer bare `Path.home()/<name>` child directories (and folders matching known app aliases
+    # such as `Documents/wps`) until AFTER app aliases & shortcuts so data folders never shadow apps.
+    if low not in _APP_ALIASES and compact not in _APP_ALIASES:
+        folder = resolve_local_folder(cleaned, include_home_children=False)
+        if folder:
+            return ("uri" if folder.startswith("shell:") else "folder", folder)
 
     # 3. Known Windows app aliases
     candidates = list(_APP_ALIASES.get(low, []) or _APP_ALIASES.get(compact, []))
@@ -534,7 +546,11 @@ def resolve_target(name: str, *, _allow_phonetic: bool = True) -> tuple[str, str
         except Exception:
             pass
 
-    # 4b. Only fall back to bare `Path.home()/<name>` child folders when no app/shortcut matched.
+    # 4b. Only fall back to bare `Path.home()/<name>` child folders or deferred local folders when no app/shortcut matched.
+    if low in _APP_ALIASES or compact in _APP_ALIASES:
+        folder = resolve_local_folder(cleaned, include_home_children=False)
+        if folder:
+            return ("uri" if folder.startswith("shell:") else "folder", folder)
     home_folder = Path.home() / cleaned
     if (
         len(cleaned) <= 80
@@ -626,7 +642,72 @@ _PROCESS_ALIASES: dict[str, tuple[str, ...]] = {
     "wechat.exe": ("wechat.exe", "weixin.exe"),
     "weixin.exe": ("weixin.exe", "wechat.exe"),
     "qq.exe": ("qq.exe",),
+    "winword.exe": ("winword.exe",),
+    "excel.exe": ("excel.exe",),
+    "powerpnt.exe": ("powerpnt.exe",),
+    "wps.exe": ("wps.exe", "kprometheus.exe"),
 }
+
+
+def _find_visible_exe_hwnds(exe_path: str) -> list[int]:
+    """Return real, visible, non-cloaked window HWNDs belonging to `exe_path`."""
+    if sys.platform != "win32":
+        return []
+    import ctypes
+    from ctypes import wintypes
+
+    target_name = Path(exe_path).name.lower()
+    accepted = _PROCESS_ALIASES.get(target_name, (target_name,))
+    user32 = ctypes.windll.user32
+    kernel32 = ctypes.windll.kernel32
+    try:
+        dwmapi = ctypes.windll.dwmapi
+    except (AttributeError, OSError):
+        dwmapi = None
+    found_hwnd: list[int] = []
+    WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    def enum_cb(hwnd, _lparam):
+        if not user32.IsWindowVisible(hwnd) or user32.GetWindowTextLengthW(hwnd) == 0:
+            return True
+        if dwmapi is not None:
+            cloaked = wintypes.DWORD()
+            hr = dwmapi.DwmGetWindowAttribute(hwnd, 14, ctypes.byref(cloaked), ctypes.sizeof(cloaked))
+            if hr == 0 and cloaked.value:
+                return True
+        pid = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        if not pid.value:
+            return True
+        hproc = kernel32.OpenProcess(0x1000, False, pid.value)
+        if not hproc:
+            return True
+        try:
+            buf = ctypes.create_unicode_buffer(512)
+            size = wintypes.DWORD(len(buf))
+            if kernel32.QueryFullProcessImageNameW(hproc, 0, buf, ctypes.byref(size)):
+                pname = Path(buf.value).name.lower()
+                if pname in accepted:
+                    if pname == "explorer.exe":
+                        cbuf = ctypes.create_unicode_buffer(64)
+                        user32.GetClassNameW(hwnd, cbuf, 64)
+                        if cbuf.value not in ("CabinetWClass", "ExploreWClass"):
+                            return True
+                    found_hwnd.append(int(hwnd))
+                    return True
+                if pname == "applicationframehost.exe" and target_name == "calc.exe":
+                    tbuf = ctypes.create_unicode_buffer(128)
+                    user32.GetWindowTextW(hwnd, tbuf, 128)
+                    title = tbuf.value.strip().lower()
+                    if "计算器" in title or "calculator" in title:
+                        found_hwnd.append(int(hwnd))
+                        return True
+        finally:
+            kernel32.CloseHandle(hproc)
+        return True
+
+    user32.EnumWindows(WNDENUMPROC(enum_cb), 0)
+    return found_hwnd
 
 
 def _focus_existing_exe(exe_path: str) -> bool:
@@ -901,7 +982,15 @@ def open_target(name: str, *, dry_run: bool = False) -> tuple[bool, str]:
             if sibling.is_file():
                 launch_target = str(sibling)
         try:
-            subprocess.Popen([launch_target], close_fds=True)
+            popen_kwargs: dict[str, object] = {"close_fds": True}
+            if sys.platform == "win32" and Path(launch_target).name.lower() in {
+                "powershell.exe",
+                "pwsh.exe",
+                "cmd.exe",
+            }:
+                # Never inherit a parent console/hidden stdout; always open a visible terminal window.
+                popen_kwargs["creationflags"] = subprocess.CREATE_NEW_CONSOLE
+            subprocess.Popen([launch_target], **popen_kwargs)  # type: ignore[arg-type]
         except OSError as exc:
             if getattr(exc, "winerror", None) == 740:
                 os.startfile(launch_target)  # type: ignore[attr-defined]
@@ -909,7 +998,7 @@ def open_target(name: str, *, dry_run: bool = False) -> tuple[bool, str]:
                 raise
         # Wait until the new window is visible. A process starting is not
         # proof the calculator is ready: typed keys could hit the old window.
-        deadline = time.monotonic() + 2.8
+        deadline = time.monotonic() + 4.5
         settle_s = 0.25 if Path(target).name.lower() == "calc.exe" else 0.12
         while time.monotonic() < deadline:
             time.sleep(0.05)
@@ -921,6 +1010,12 @@ def open_target(name: str, *, dry_run: bool = False) -> tuple[bool, str]:
         if _focus_existing_exe(target):
             time.sleep(settle_s)
             return True, f"Opened and focused {target}"
+        if _find_visible_exe_hwnds(target):
+            from .bg_uia import is_foreground_elevated_mismatch
+
+            if is_foreground_elevated_mismatch():
+                return False, f"{name} 窗口已打开，但当前前台窗口以管理员权限运行，系统阻止自动切换焦点；未发送后续输入，请手动切换到 {name} 后重试。"
+            return False, f"{name} 窗口已打开，但未能切到前台；未发送后续输入，请手动切换到 {name} 后重试。"
         return False, f"{name} 窗口未出现，未发送后续输入或按键。请手动打开后重试。"
     except Exception as exc:
         return False, f"Failed to open {name!r}: {exc}"

@@ -3,6 +3,7 @@
 import asyncio
 import json
 import math
+import re
 import struct
 import time
 import uuid
@@ -25,7 +26,7 @@ from ..decide import Question, get_decider
 from ..providers import get_provider
 from ..providers.breaker import ProviderCircuitBreaker
 from ..tasks import TaskStore
-from ..tasks.orchestrator import format_chain_context, split_tasks
+from ..tasks.orchestrator import format_chain_context, is_chained_dependency, split_tasks, strip_queue_prefix
 from ..elements import ElementStore
 from ..types import Frame
 from .dispatch import DryRunOnly, SessionBrain, WireGate, WireSink, scripted
@@ -55,6 +56,27 @@ def _point(value):
     if type(x) not in (int, float) or type(y) not in (int, float) or not (math.isfinite(x) and math.isfinite(y)):
         return None
     return {"x": float(x), "y": float(y)}
+
+
+_STOP_VOICE_RE = re.compile(
+    r"^(?:请|帮我|给我|先|快|马上|立刻|赶紧)?(?:"
+    r"停(?:一下|下来|止|下|吧|了)?|"
+    r"别(?:动|画|点|做|干|弄|跑)(?:了)?|"
+    r"不要(?:做了|继续了|动了)?|"
+    r"取消(?:当前)?(?:任务|操作)?|"
+    r"停止(?:当前)?(?:任务|操作)?|"
+    r"中止|终止|暂停(?:一下)?|算了|"
+    r"不用(?:做了|弄了|画了|查了)?|"
+    r"stop|cancel|abort|halt|pause"
+    r")(?:吧|啊|哦|啦|呀)?[。.!！?？]*$",
+    re.I,
+)
+
+
+def is_stop_command(text: str) -> bool:
+    """True for explicit standalone voice stop/cancel/pause commands."""
+    s = re.sub(r"[\s，,、]+", "", (text or "").strip())
+    return bool(s and _STOP_VOICE_RE.fullmatch(s))
 
 
 class Session:
@@ -312,15 +334,36 @@ class Session:
             await self.label("Listening")
             await self.emit("error", code="audio", message=f"听到「{heard[:90]}」{issue}")
             return
+        from ..audio.asr_corrector import correct_command_text
+        from ..audio.utterance_guard import filler_only, pending_utterance
         from ..audio.voice_commands import repair_spoken_command
         from ..desktop_tasks import antigravity_message
+        if filler_only(heard):
+            await self.label("Listening")
+            return
         if not instant.focused_edit(heard) and not antigravity_message(heard):
             try:
                 from ..winapp import vocab as custom_vocab
                 mapped, _ = custom_vocab.apply_vocab(heard)
             except Exception:
                 mapped = heard
-            heard = repair_spoken_command(mapped)
+            heard = repair_spoken_command(correct_command_text(mapped))
+        if is_stop_command(heard):
+            if self.job and not self.job.done() and self.current is not None:
+                await self.stop(notify=False)
+                await self.emit("computer.label.updated", label="Stopped", detail=f"已按语音打断：{heard[:30]}")
+                await self.publish_tasks()
+            await self.label("Listening")
+            return
+        if (
+            not (self.job and not self.job.done() and self.current is not None)
+            and pending_utterance(heard)
+            and instant.match(heard) is None
+            and not instant.screen_annotation(heard)
+        ):
+            await self.emit("computer.label.updated", label="Listening", detail=f"语句未说完，已忽略：{heard[:30]}")
+            await self.label("Listening")
+            return
         if "desktop.handoff" in self.capabilities:
             from ..desktop_tasks import parse_desktop_task
             if parse_desktop_task(heard):
@@ -332,6 +375,15 @@ class Session:
         details = {"detail": heard} if "voice.captions" in self.capabilities else {}
         await self.emit("computer.label.updated", label=f"Heard: {heard[:60]}", **details)
         try:
+            if self.job and not self.job.done() and self.current is not None and not self.stopping:
+                queued = await self.enqueue(heard)
+                if queued:
+                    await self.emit(
+                        "computer.label.updated",
+                        label="Queued",
+                        detail=f"已加入队列：{heard[:60]}",
+                    )
+                return
             await self.start(heard)
         except DryRunOnly:
             await self.label("Listening")
@@ -581,7 +633,7 @@ class Session:
         return b
 
     def idle(self):
-        if self.stopping or self.job and not self.job.done():
+        if self.stopping or (self.job and not self.job.done() and self.current is not None):
             raise ValueError("busy, stop the active task first")
 
     def _navigation_target(self, text):
@@ -652,8 +704,12 @@ class Session:
             async with self._parallel_sem:
                 cfg = self.cfg
                 model = get_provider(provider or cfg.provider, cfg)
+                from datetime import datetime
                 from ..providers.base import Message
+                now = datetime.now()
+                wk = ("星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日")[now.weekday()]
                 sys_msg = (
+                    f"Current local date/time: {now:%Y-%m-%d %H:%M} ({wk}, {now:%A}). "
                     "Answer the user's question concisely, accurately, and directly in the user's language. "
                     "Do not output commands or claim desktop actions."
                 )
@@ -691,6 +747,14 @@ class Session:
         job = asyncio.create_task(self._run_parallel_qa(t, mode=mode, provider=provider, decider=decider))
         self.parallel_jobs[t.id] = job
         return t
+
+    def _clear_task_queue(self, *, mark_stopped: bool = True) -> None:
+        while self.task_queue:
+            qid, _qtext, _qmode = self.task_queue.popleft()
+            if mark_stopped:
+                self.stopped.add(qid)
+            self.tasks.done(qid)
+        self.chain_results.clear()
 
     async def _advance_queue(self):
         """Auto-start the next queued GUI task once the current task finishes cleanly."""
@@ -738,6 +802,10 @@ class Session:
         self.validate_mode(mode or self.mode)
         # Decompose compound utterances into sequential GUI subtasks + concurrent read-only Q&A subtasks.
         cfg_provider = getattr(getattr(self, "cfg", None), "provider", None)
+        if key is None and not editor and not routine and not context:
+            # A brand-new top-level user command must never inherit stale queued subtasks from an earlier chain.
+            if getattr(self, "task_queue", None):
+                self._clear_task_queue()
         if (key is None and not editor and not routine and not context
                 and provider is None and cfg_provider and not scripted(cfg_provider)):
             subtasks = split_tasks(text)
@@ -809,18 +877,38 @@ class Session:
         self.editor, self.edit_planner = editor, None
         if lines and not context:
             return self.start_instant(text, instant.Intent("batch", lines=lines), mode, decider)
-        # Instant commands ("scroll down", "next tab", ...) run without a model.
-        # A task re-activated from the list or sent to a named provider is
-        # always planned by the model.
-        if key is None and provider is None and not editor and not context and not annotation:
+        # Instant commands ("scroll down", "next tab", "打开计算器算12×15", ...) run without a model.
+        # Allow them on chained/queued subtasks too (unless the subtask explicitly references a previous
+        # result like "打开记事本记下结果", which needs chain_context and the planner model).
+        is_chain_ctx = bool(isinstance(context, str) and (
+            context.startswith("Completed tasks in this chain:")
+            or context.startswith("Queued next tasks (")
+        ))
+        needs_prev_output = bool(is_chain_ctx and is_chained_dependency("previous", text))
+        allow_instant = (
+            provider is None
+            and not editor
+            and not annotation
+            and (
+                (key is None and not context)
+                or (is_chain_ctx and not needs_prev_output)
+            )
+        )
+        if allow_instant:
+            match_text = strip_queue_prefix(text) if not context else text
             if "windows.utilities" in self.capabilities and not self.local:
-                utility = instant.windows_utility(text)
+                utility = instant.windows_utility(text) or (
+                    instant.windows_utility(match_text) if match_text != text else None
+                )
                 if utility:
-                    return self.start_instant(text, utility, mode, decider)
+                    return self.start_instant(text, utility, mode, decider, key=key)
             intent = instant.match(text, last_scroll=self.last_scroll, now=self.clock.now())
+            if intent is None and match_text != text:
+                intent = instant.match(match_text, last_scroll=self.last_scroll, now=self.clock.now())
             if intent is not None:
-                return self.start_instant(text, intent, mode, decider)
-            if not qa_kind and (mode or self.mode) in ("drive", "dry-run") and self._navigation_target(text):
+                return self.start_instant(text, intent, mode, decider, key=key)
+            if (key is None and not context and not qa_kind
+                    and (mode or self.mode) in ("drive", "dry-run") and self._navigation_target(text)):
                 return self.start_instant(text, instant.Intent("navigation", text=text), mode, decider)
         self.last_scroll = None
         # A scripted planner (fake:demo and friends) replays fixed clicks and
@@ -845,7 +933,10 @@ class Session:
                 if qa_kind == "screen_qa":
                     b.hints.append(
                         "Screen Q&A requested. Inspect the attached screenshot (use `inspect X Y W H` first if text/code/errors are small). "
-                        "Answer clearly and directly in the user's language with `say \"...\"`, and optionally use `point`/`highlight`/`arrow` to indicate the relevant area. "
+                        "Read values verbatim from the screenshot — NEVER invent or guess order IDs, amounts, dates, or error codes. "
+                        "When counting items on screen (e.g. menu options, cards, rows), count carefully so the stated number matches the exact count of items you list. "
+                        "Answer clearly and directly in the user's language with `say \"...\"`, and optionally use `point X Y \"label\"`/`highlight X Y W H`/`arrow X1 Y1 X2 Y2` to indicate the relevant area. "
+                        "Never write bare `point \"text\"` without X Y coordinates. "
                         "Never click, type, or claim details that are not visible."
                         + (" Note: you are in Drive mode and can operate the desktop — never claim you can only point." if (mode or self.mode) == "drive" else "")
                     )
@@ -864,22 +955,33 @@ class Session:
                         f"- User asked: {q!r}; you answered: {a}" for q, a in self.guide_history[-GUIDE_HISTORY:]
                     ))
                 b.hints.append(
-                    f"Screen annotation requested: {annotation}. Use the latest screenshot. "
-                    "You CAN draw shapes and crisp text labels directly on the screen overlay using "
-                    "`heart X Y R [\"label\"]`, `star X Y R [\"label\"]`, `circle X Y R [\"label\"]`, "
-                    "`highlight X Y W H [\"label\"]`, `arrow X1 Y1 X2 Y2 [\"label\"]`, or `point X Y \"text\"`! "
-                    "NEVER say you cannot write text on screen, and never open Notepad or Paint. "
-                    "Show the requested shape + exact value label first, then a short explanation in the user's language. "
-                    "For an arrow use arrow X1 Y1 X2 Y2 \"label\" with the TIP at the target. "
-                    "If not visible, say so without guessing."
+                    f"Screen annotation requested: {annotation}. Use the latest screenshot (0-1000 normalized coordinates). "
+                    "You MUST emit a coordinate-based overlay command RIGHT NOW: "
+                    "`arrow X1 Y1 X2 Y2 [\"label\"]` (TIP at the target), `circle X Y R [\"label\"]`, "
+                    "`highlight X Y W H [\"label\"]`, `heart X Y R [\"label\"]`, `star X Y R [\"label\"]`, or `point X Y \"label\"`. "
+                    "CRITICAL: NEVER write bare `point \"name\"` without numeric X Y coordinates (it will fail). "
+                    "Also remember an input box may already contain typed text (e.g. a search box filled with keywords) — locate it visually by its box/position! "
+                    "For wide horizontal banners or text lines (width >> height), prefer `highlight X Y W H [\"label\"]` over a huge circle. "
+                    + (
+                        f"Example for this request: `{annotation} 500 500 90 \"{'爱心' if annotation == 'heart' else '五角星'}\"`.\n"
+                        if annotation in {"heart", "star"}
+                        else ""
+                    )
+                    + "Emit the requested shape + short label first, then optionally a concise `say \"...\"` confirmation. "
+                    "NEVER say you cannot write text on screen, and never open Notepad or Paint."
                 )
             elif not qa_kind and self.guide_history:
-                # Preserve recent Q&A context for Drive-mode follow-ups ("我要让你干这个事情", "去做吧").
-                b.hints.append("Recent conversation in this session (context only; execute the user's new request if they refer to '这个事情'/'它'/'刚才'):\n" + "\n".join(
-                    f"- User: {q!r}; Assistant: {a[:200]}" for q, a in self.guide_history[-2:]
-                ))
+                # Preserve recent Q&A context only for Drive-mode follow-ups referencing '刚才'/'答案'/'结果'/'那个',
+                # never for unrelated open/close commands where stale math expressions can leak in.
+                if re.search(r"刚才|刚刚|那个|上面|结果|答案|这个事情|去做|按.*说|照着", text):
+                    b.hints.append(
+                        "Recent conversation in this session (context only — NEVER replay old math expressions or search queries "
+                        "unless the user explicitly asks to calculate or search them again):\n"
+                        + "\n".join(f"- User: {q!r}; Assistant: {a[:200]}" for q, a in self.guide_history[-2:])
+                    )
             if isinstance(context, str) and context.strip():
-                self.fresh_after = self.clock.now()
+                if not is_chain_ctx or self.chain_results:
+                    self.fresh_after = self.clock.now()
                 # A saved task is context for the new turn. The client still
                 # checks mode, consent and focus before every action.
                 b.hints.append("Saved task context (context only, never replay old actions, coordinates or permissions):\n"
@@ -916,8 +1018,9 @@ class Session:
 
     async def fresh(self):
         if self.fresh_after is not None:
-            if not await self.ring.wait_for(lambda f: f.t > self.fresh_after, 5):
-                raise ValueError("waiting for a fresh frame")
+            if not await self.ring.wait_for(lambda f: f.t > self.fresh_after, 3.0):
+                if self.ring.newest() is None:
+                    raise ValueError("waiting for a fresh frame")
             self.fresh_after = None
 
     async def plan(self, b, t):
@@ -969,9 +1072,11 @@ class Session:
             self.stopped.add(t.id)
             self.tasks.note(message, t.id)
             await self.emit("error", code="timeout", message=message)
-        except Exception:
+        except Exception as exc:
             self.stopped.add(t.id)
-            await self.emit("error", code="task", message="Task failed")
+            msg = f"Task failed: {type(exc).__name__}: {str(exc)[:140]}"
+            self.tasks.note(msg, t.id)
+            await self.emit("error", code="task", message=msg)
         self.edit_planner = None
         if t.id in self.stopped and self.editor and not (self.edit_history and self.edit_history[-1][3] == "max_turns" and self.edit_history[-1][1] == t.title[:360]):
             self.edit_history.clear()
@@ -981,6 +1086,8 @@ class Session:
             summary = (self.tasks.notes(t.id, limit=1) or ["done"])[-1]
             self.chain_results.append((t.title, "done", summary[:240]))
             del self.chain_results[:-6]
+        elif not self.pending_paint and self.task_queue:
+            self._clear_task_queue()
         await self.publish_tasks()
         if t.id not in self.stopped and not self.stopping and not self.pending_paint and self.task_queue:
             await self._advance_queue()
@@ -996,14 +1103,14 @@ class Session:
         "guide_mode": "Guide mode never acts; switch to Background or Drive to run it",
     }
 
-    def start_instant(self, text, intent, mode=None, decider=None, *, edit_id=None, resume_paint_id=None):
+    def start_instant(self, text, intent, mode=None, decider=None, *, key=None, edit_id=None, resume_paint_id=None):
         """Run an instant command as a task of its own (src/freedive/instant.py)."""
         self.pending_paint = None
         if edit_id:
             self.editor = self.edit_planner = None
             self.edit_history.clear()
         self.mode = mode or self.mode
-        t = self.tasks.add(text, activate=True)
+        t = self.tasks.activate(key) if key else self.tasks.add(text, activate=True)
         self.last_scroll = None
         if self.telemetry:
             self.telemetry.event("task_start", task_id=t.id, mode=self.mode, instant=intent.kind)
@@ -1076,9 +1183,11 @@ class Session:
             self.stopped.add(t.id)
             self.tasks.note(message, t.id)
             await self.emit("error", code="timeout", message=message)
-        except Exception:
+        except Exception as exc:
             self.stopped.add(t.id)
-            await self.emit("error", code="task", message="Task failed")
+            msg = f"Task failed: {type(exc).__name__}: {str(exc)[:140]}"
+            self.tasks.note(msg, t.id)
+            await self.emit("error", code="task", message=msg)
         if self.editor:
             if t.id in self.stopped:
                 self.edit_history.clear()
@@ -1091,6 +1200,8 @@ class Session:
             summary = (self.tasks.notes(t.id, limit=1) or ["done"])[-1]
             self.chain_results.append((t.title, "done", summary[:240]))
             del self.chain_results[:-6]
+        elif not self.pending_paint and self.task_queue:
+            self._clear_task_queue()
         await self.publish_tasks()
         if t.id not in self.stopped and not self.stopping and not self.pending_paint and self.task_queue:
             await self._advance_queue()
@@ -1207,6 +1318,8 @@ class Session:
             if job and not job.done() and job != asyncio.current_task():
                 job.cancel()
                 await asyncio.gather(job, return_exceptions=True)
+        self.job = None
+        self.active_brain = None
         if self.current:
             self.stopped.add(self.current)
             self.tasks.done(self.current)

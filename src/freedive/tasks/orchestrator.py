@@ -26,7 +26,7 @@ _EXPLICIT_SPLIT_RE = re.compile(
     r"完成后.{0,6}(?:再|接着)|干完.{0,6}(?:再|后|接着)|"
     r"弄完.{0,6}(?:再|后|接着))|"
     r"[，,。]\s*(?:然后|接着|之后|再)\s*(?=(?:在)?(?:记事本|计算器|画图|浏览器|微信|资源管理器|终端|命令行|notepad|calculator|paint|edge|chrome|powershell|cmd|vscode|word|excel|ppt)(?:里面?|上面?|里边|上边|中)?(?:去|来|上|里)?(?:记|写|输|计?算|画|搜|查|点|开|关|保|打))|"
-    r"\s*(?:和|并)\s*(?=(?:请|帮我|给我)?(?:问一下|查一下|搜一下|打开|启动|算一下|计算(?![器机])|记一下|写一下))|"
+    r"\s*(?:和|并)\s*(?=(?:请|帮我|给我)?(?:问一下|查一下|搜一下|打开|启动|关闭|关掉|关上|退出|切到|切换到|算一下|计算(?![器机])|记一下|写一下))|"
     r"(?:^|[，,。.\s])一边\s*|"
     r"[,;]?\s*\b(?:and\s+also|meanwhile|in\s+parallel|after\s+that|separately|also\s+(?:please\s+)?(?:open|check|search|ask|write|note|calculate))\b"
     r")",
@@ -38,10 +38,11 @@ _EXPLICIT_SPLIT_RE = re.compile(
 # "然后搜索..." or "点开最新的视频" belongs to the SAME task.
 _INDEPENDENT_HEAD_RE = re.compile(
     r"^(?:请|帮我|给我|再去?|再)?(?:打开|启动|开启|新建|打开网页|打开网站|打开应用|"
+    r"关闭|关掉|关上|退出|切到|切换到|"
     r"问一下|查一下|搜一下|搜索一下|算一下|计算一下|看一下|检查一下|总结一下|"
     r"写一下|记一下|记录一下|发一下|提醒我|"
     r"(?:在)?(?:记事本|计算器|画图|浏览器|微信|资源管理器|notepad|calculator|paint|edge|chrome|word|excel|ppt)(?:里面?|上面?|里边|上边|中)|"
-    r"open\b|launch\b|start\b|check\b|search\b|ask\b|calculate\b|write\b|note\b)",
+    r"open\b|launch\b|start\b|close\b|check\b|search\b|ask\b|calculate\b|write\b|note\b)",
     re.I,
 )
 
@@ -105,6 +106,15 @@ def is_queue_intent(text: str) -> bool:
     return bool(_QUEUE_INTENT_RE.search(t))
 
 
+def strip_queue_prefix(text: str) -> str:
+    """Strip a leading continuation/queue marker like '做完这个再打开计算器' -> '打开计算器'."""
+    t = (text or "").strip()
+    if not t:
+        return ""
+    stripped = _QUEUE_INTENT_RE.sub("", t).strip(" \t\r\n，,、;；")
+    return stripped or t
+
+
 def is_chained_dependency(prev_text: str, next_text: str) -> bool:
     """True if `next_text` likely consumes an output produced by `prev_text`."""
     if not prev_text or not next_text:
@@ -154,16 +164,27 @@ def split_tasks(text: str) -> list[SubTask]:
     parts = _EXPLICIT_SPLIT_RE.split(raw)
     cleaned = [_clean_clause(p) for p in parts if _clean_clause(p)]
 
-    # 3. Also check plain "打开X ...，然后再/再/然后打开Y ..." when no explicit connector matched
+    # 3. Also check plain "打开X ...，然后再/再/然后打开/关闭/切到Y ..." when no explicit connector matched
     if len(cleaned) == 1:
         open_split = re.split(
-            r"[，,。]\s*(?:(?:然后|接着|之后|并(?:且)?)(?:再)?|再)?\s*(?=(?:请|帮我|给我)?(?:打开|启动|open\b))",
+            r"(?:[，,。]\s*(?:(?:然后|接着|之后|并(?:且)?)(?:再)?|再)?|(?:然后|接着|之后)(?:再)?)\s*(?=(?:请|帮我|给我)?(?:打开|启动|关闭|关掉|关上|退出|切到|切换到|open\b|close\b))",
             raw,
             flags=re.I,
         )
         open_cleaned = [_clean_clause(p) for p in open_split if _clean_clause(p)]
         if len(open_cleaned) > 1:
             cleaned = open_cleaned
+        else:
+            # Handle comma-less "...再打开Y" / "...再关闭Y" ONLY when the prefix already has a desktop action verb
+            # (so "我想再打开记事本" or "请再打开计算器" stays intact).
+            bare_zai = re.split(
+                r"(?<=.{2})再\s*(?=(?:请|帮我|给我)?(?:打开|启动|关闭|关掉|关上|退出|切到|切换到|open\b|close\b))",
+                raw,
+                flags=re.I,
+            )
+            bare_cleaned = [_clean_clause(p) for p in bare_zai if _clean_clause(p)]
+            if len(bare_cleaned) > 1 and _DESKTOP_ACTION_RE.search(bare_cleaned[0]):
+                cleaned = bare_cleaned
 
     if len(cleaned) <= 1:
         return [SubTask(raw, classify_lane(raw), 0, False)]

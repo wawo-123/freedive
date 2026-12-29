@@ -84,6 +84,12 @@ _HOMOPHONE_REPLACEMENTS: tuple[tuple[str, str], ...] = (
     ("基算器", "计算器"),
     ("及算器", "计算器"),
     ("计事本", "记事本"),
+    ("计势本", "记事本"),
+    ("计示本", "记事本"),
+    ("计识本", "记事本"),
+    ("济世本", "记事本"),
+    ("计示,本", "记事本"),
+    ("计示，本", "记事本"),
     ("纪事本", "记事本"),
     ("既事本", "记事本"),
     ("技事本", "记事本"),
@@ -103,7 +109,10 @@ _HOMOPHONE_REPLACEMENTS: tuple[tuple[str, str], ...] = (
     ("文件传输入助手", "文件传输助手"),
     ("建映", "剪映"),
     ("剪硬", "剪映"),
+    ("剪印", "剪映"),
     ("建硬", "剪映"),
+    ("剪笔画", "简笔画"),
+    ("毕竟搜索", "必应搜索"),
     ("花图", "画图"),
     ("画土", "画图"),
     ("斗包", "豆包"),
@@ -122,6 +131,27 @@ _HOMOPHONE_REPLACEMENTS: tuple[tuple[str, str], ...] = (
     ("设备管里器", "设备管理器"),
     ("截涂工具", "截图工具"),
     ("接图工具", "截图工具"),
+    ("打开键贴板", "打开剪贴板"),
+    ("打开紧贴板", "打开剪贴板"),
+    ("键贴板", "剪贴板"),
+    ("紧贴板", "剪贴板"),
+    ("简贴板", "剪贴板"),
+    ("聚焦地址蓝", "聚焦地址栏"),
+    ("望仪云音乐", "网易云音乐"),
+    ("反中立", "反重力"),
+    ("惊动", "京东"),
+    ("五角形", "五角星"),
+    ("保随一下", "保存一下"),
+    ("夜内查找", "页内查找"),
+    ("索平", "锁屏"),
+    ("又分屏", "右分屏"),
+    ("接评", "截屏"),
+    ("追效花闯扣", "最小化窗口"),
+    ("追小花闯扣", "最小化窗口"),
+    ("切换闯扣", "切换窗口"),
+    ("锁片", "锁屏"),
+    ("新界标签页", "新建标签页"),
+    ("回到第一步", "回到底部"),
     # Spoken math operators
     ("成以", "乘以"),
     ("城以", "乘以"),
@@ -145,13 +175,19 @@ CANONICAL_ENGLISH_TERMS: tuple[str, ...] = (
 _REGEX_REPLACEMENTS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"(?<![A-Za-z])(?:viva\s*do|vibado|vivato|vivido|vivad|vi\s*vado|wwado|wawado|wivado|vavado)(?![A-Za-z])", re.I), "Vivado"),
     (re.compile(r"(?<![A-Za-z])(?:deep\s*sick|deep\s*seek|dip\s*seek|deep\s*sec|deepsick)(?![A-Za-z])", re.I), "DeepSeek"),
-    (re.compile(r"(?<![A-Za-z])(?:mat\s*lab|mlab|madlab|mat\s*lap)(?![A-Za-z])", re.I), "MATLAB"),
+    (re.compile(r"(?<![A-Za-z])(?:mat\s*lab|mlab|madlab|madlap|mat\s*lap)(?![A-Za-z])", re.I), "MATLAB"),
     (re.compile(r"(?<![A-Za-z])(?:crome|chrom|chorme|krome)(?![A-Za-z])", re.I), "Chrome"),
     (re.compile(r"(?<![A-Za-z])(?:vs\s*code|vscode)(?![A-Za-z])", re.I), "VS Code"),
     (re.compile(r"(?<![A-Za-z])git\s*hub(?![A-Za-z])", re.I), "GitHub"),
     (re.compile(r"(?<![A-Za-z])sky\s*dive(?![A-Za-z])", re.I), "Skydive"),
+    (re.compile(r"(?<![A-Za-z])free\s*dive(?![A-Za-z])", re.I), "Freedive"),
     (re.compile(r"(?<![A-Za-z])anti\s*gravity(?![A-Za-z])", re.I), "Antigravity"),
     (re.compile(r"(?<![A-Za-z])we\s*chat(?![A-Za-z])", re.I), "微信"),
+    # Screen-annotation ASR slip (Doubao sometimes hears 圈出 as 卷出, 应付金额 as 应用经, 高亮出 as 高粱初)
+    (re.compile(r"卷出(?=.{0,6}(?:红|蓝|绿|黄|黑|白|橙|紫|这|那|警告|按钮|提示|区域|数字|价格|金额|图标|错误|报错|搜索|输入框|卡片|文字|位置))"), "圈出"),
+    (re.compile(r"高粱[初出](?=.{0,8}(?:红|蓝|绿|黄|这|那|终端|报错|错误|代码|文字|行|区域|按钮|提示|标题))"), "高亮出"),
+    (re.compile(r"(?<=报错)那一[情型]|(?<=错误)那一[情型]|(?<=代码)那一[情型]"), "那一行"),
+    (re.compile(r"(?<=里的)应用经|(?<=页面)应用经|应负金额|应付款额"), "应付金额"),
 )
 
 # Text that carries literal speech/dictation or is quoted must stay verbatim.
@@ -162,9 +198,10 @@ _LITERAL = re.compile(
 
 # Corrections only run when the utterance looks like an explicit desktop command.
 _COMMAND_HINT = re.compile(
-    r"打开|启动|运行|切换到|切到|进入|关闭|关掉|退出|回到|返回|往上|往下|向上|向下|"
+    r"打开|启动|运行|切换到|切到|切换|进入|关闭|关掉|关了|退出|回到|返回|往上|往下|向上|向下|"
     r"用|全屏|清空|最小化|最大化|暂停|继续|快进|快退|点赞|收藏|弹幕|评论|"
     r"浏览器|搜索|查询|查找|计算|音量|静音|截图|截屏|画图|记事本|计算器|"
+    r"圈出|卷出|高亮|高粱初|高粱出|标注|标记|"
     r"脚本|代码|工程|项目|编辑器|IDE"
 )
 

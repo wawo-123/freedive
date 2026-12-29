@@ -137,7 +137,7 @@ def _frame(image: Image.Image) -> Frame:
 _STROKE_ROW = re.compile(r'\[\s*"(?:line|curve|ellipse)"\s*,\s*"#[0-9a-fA-F]{6}"\s*,[\d,\s.-]+\]')
 
 
-async def _json(provider, system, prompt, image=None, *, timeout=120, progress=None):
+async def _json(provider, system, prompt, image=None, *, timeout=120, progress=None, max_tokens: int = 16384):
     messages = [Message("system", system), Message("user", json.dumps(prompt, ensure_ascii=False))]
     images = [_frame(image)] if image is not None else []
     content = ""
@@ -145,7 +145,7 @@ async def _json(provider, system, prompt, image=None, *, timeout=120, progress=N
     if hasattr(provider, "read_timeout"):
         provider.read_timeout = timeout
     async with asyncio.timeout(timeout):
-        async for part in provider.stream(messages, images=images, max_tokens=16384):
+        async for part in provider.stream(messages, images=images, max_tokens=max_tokens):
             content += part
             if len(content) > 52000:
                 raise ValueError("Oversize art response")
@@ -157,13 +157,14 @@ async def _json(provider, system, prompt, image=None, *, timeout=120, progress=N
     text = content.strip()
     if text.startswith("```") and text.endswith("```"):
         text = text[3:-3].removeprefix("json").strip()
+    text_clean = re.sub(r",\s*([}\]])", r"\1", text)
     try:
-        data = json.loads(text)
+        data = json.loads(text_clean)
     except json.JSONDecodeError:
-        s_idx, e_idx = text.find("{"), text.rfind("}")
+        s_idx, e_idx = text_clean.find("{"), text_clean.rfind("}")
         if s_idx == -1 or e_idx <= s_idx:
             raise
-        data = json.loads(text[s_idx:e_idx + 1])
+        data = json.loads(text_clean[s_idx:e_idx + 1])
     if not isinstance(data, dict):
         raise ValueError("Invalid art response")
     return data
@@ -216,7 +217,7 @@ class Studio:
         name = _model_name(self.model)
         self.on_stage(message if self.credits.designer == name else f"{name} {message}")
 
-    async def _ask(self, provider, system, prompt, image=None):
+    async def _ask(self, provider, system, prompt, image=None, *, max_tokens: int = 16384):
         self.check()
         timeout = max(30, min(180, int(self.settings.paint_timeout_s)))
         started = last_update = monotonic()
@@ -230,7 +231,9 @@ class Studio:
                 role = "复核修改" if image is not None else "设计中"
                 self._model_stage(f"{role} · 收到 {count} 条笔画草稿，待校验")
 
-        task = asyncio.create_task(_json(provider, system, prompt, image, timeout=timeout, progress=progress))
+        task = asyncio.create_task(
+            _json(provider, system, prompt, image, timeout=timeout, progress=progress, max_tokens=max_tokens)
+        )
         try:
             while not task.done():
                 await asyncio.wait({task}, timeout=0.15)
@@ -526,13 +529,45 @@ class Studio:
                 self._model_stage("正在设计构图和配色")
                 self.log(f"美术设计 · {chosen} 正在构思构图和配色")
                 try:
-                    provider = get_provider(chosen, ArtistConfig(self.settings))
-                    prompt = {"subject": req.subject, "style": _art_style(req), "allowed_routes": routes,
-                              "mode": mode, "max_initial_rows": MAX_INITIAL,
-                              "staged": self.rounds > 1 and provider.supports_images}
-                    design = await self._ask(provider, _TEMPLATE if mode == "geometry" else _DESIGN, prompt)
-                    if design.get("route") not in routes:
-                        raise ValueError("Invalid route")
+                    last_exc: Exception | None = None
+                    sys_prompt = _TEMPLATE if mode == "geometry" else _DESIGN
+                    for attempt in range(2):
+                        self.check()
+                        try:
+                            provider = get_provider(chosen, ArtistConfig(self.settings))
+                            loop_hit = bool(last_exc and "循环" in str(last_exc))
+                            max_rows = min(MAX_INITIAL, 72) if attempt == 0 else (45 if loop_hit else min(MAX_INITIAL, 64))
+                            tok_limit = 8192 if attempt == 0 else 4096
+                            prompt = {
+                                "subject": req.subject,
+                                "style": _art_style(req),
+                                "allowed_routes": routes,
+                                "mode": mode,
+                                "max_initial_rows": max_rows,
+                                "staged": self.rounds > 1 and provider.supports_images,
+                            }
+                            if attempt > 0:
+                                prompt["retry_note"] = (
+                                    "Your previous response got stuck repeating strokes. Output ONE clean, iconic JSON design using at most 45 distinct strokes (NO repeating fur/texture/line loops, NO comments, NO trailing commas)."
+                                    if loop_hit
+                                    else "Return one compact valid JSON object only, at most 64 distinct strokes, no markdown fences, comments, or trailing commas."
+                                )
+                            design = await self._ask(provider, sys_prompt, prompt, max_tokens=tok_limit)
+                            if design.get("route") not in routes:
+                                raise ValueError("Invalid route")
+                            last_exc = None
+                            break
+                        except InterruptedError:
+                            raise
+                        except (json.JSONDecodeError, TimeoutError, ValueError, Exception) as exc:
+                            last_exc = exc
+                            if attempt == 0 and type(exc).__name__ in ("ProviderError", "JSONDecodeError", "TimeoutError", "ReadTimeout"):
+                                self.log(f"设计响应异常（{type(exc).__name__}），正在自动重试一次")
+                                await asyncio.sleep(0.4)
+                                continue
+                            break
+                    if last_exc is not None:
+                        raise last_exc
                     self.log("设计方案 · " + (_short(design.get("brief")) or "按原始要求绘制"))
                 except InterruptedError:
                     raise
@@ -553,6 +588,27 @@ class Studio:
                     art_prov = get_provider(self.art_model, ArtistConfig(self.settings))
                     return await self._draw_fallback(req, art_prov, _short(design.get("brief"), 240))
                 self.log(f"笔画校验失败：{exc}")
+                # Retry once on stroke validation failure (e.g. Unknown shape / Invalid ellipse)
+                if mode in ("auto", "direct"):
+                    try:
+                        self.log("正在按合法图元格式自动重绘一次")
+                        retry_prov = get_provider(selected_model, ArtistConfig(self.settings))
+                        retry_prompt = {
+                            "subject": req.subject,
+                            "style": _art_style(req),
+                            "allowed_routes": ["strokes"],
+                            "mode": "direct",
+                            "max_initial_rows": min(MAX_INITIAL, 72),
+                            "staged": self.rounds > 1 and retry_prov.supports_images,
+                            "retry_note": f"Previous strokes failed validation ({exc}). Use ONLY shapes: line, curve, ellipse, polyline, polygon, rect with coordinates inside 0..1000.",
+                        }
+                        retry_design = await self._ask(retry_prov, _DESIGN, retry_prompt)
+                        if retry_design.get("route") == "strokes":
+                            return await self._draw(req, retry_design, retry_prov, active_model=selected_model, skip_review=simple_main)
+                    except InterruptedError:
+                        raise
+                    except Exception:
+                        pass
                 raise ValueError(f"笔画未通过校验（{exc}），未调用生图服务，未操作画图") from exc
         if mode == "geometry" or (not online and mode == "auto" and bike):
             colors = design.get("colors")

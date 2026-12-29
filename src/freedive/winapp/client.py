@@ -47,7 +47,7 @@ from . import vocab as custom_vocab
 from .speech_view import SpeechWindow, visible_target, visual_request
 from .voice_input import (Caption, SpeechGate, RATE, BLOCK, MAX_FRAMES, EARLY_FRAMES, CLEAN_EARLY_FRAMES, FAST_EDIT_FRAMES,
                           quiet_padding, FRAME_BYTES, FIRST_QUIET_FRAME,
-                          END_FRAMES, background_only, energy, level, open_stream)
+                          END_FRAMES, background_only, energy, is_incomplete_prefix, level, open_stream)
 from .win_uia import WindowsUIASnapshot
 
 if TYPE_CHECKING:
@@ -1750,9 +1750,12 @@ class FreefallWindowsClient:
                 if gate.quiet < 18 and not self._busy and app_pause(preview):
                     self._voice_frame(gate.chunks, rms, preview=False)
                     return
-                # Give the speaker time to pause between “输入” and the actual text.
+                # Give the speaker time to pause between “输入” and the actual text,
+                # or after a filler/question lead-in like “喂，” / “怎么打开记事本？”.
                 prefix = instant.focused_edit(self._last_partial_text)
-                if (prefix and prefix.kind == "type" and not prefix.text) or video.incomplete(self._last_partial_text):
+                if ((prefix and prefix.kind == "type" and not prefix.text)
+                        or video.incomplete(self._last_partial_text)
+                        or (gate.quiet < 24 and not self._busy and is_incomplete_prefix(preview))):
                     self._voice_frame(gate.chunks, rms, preview=False)
                     return
             if state in ("end", "limit"):
@@ -2592,10 +2595,9 @@ class FreefallWindowsClient:
             if mode == "dry-run":
                 self.cb.on_log("dry-run", f"{line} -> would close {target!r}")
                 return {"cmd_id": cmd_id, "ok": True}
-            from ..act.win_close import close_target
-            task_text = self._last_task_text or ""
-            allow_prot = bool(re.search(r"\b(antigravity|freedive|freefall)\b|反重力", task_text, re.I))
-            ok, msg = await asyncio.to_thread(close_target, target, allow_protected=allow_prot)
+            from ..act.win_close import close_target, detect_save_policy
+            policy = detect_save_policy(self._last_task_text)
+            ok, msg = await asyncio.to_thread(close_target, target, allow_protected=False, save_policy=policy)
             self.cb.on_log("act" if ok else "error", f"{line} -> {msg}")
             self._last_uia_t = 0.0
             if self._capture_now is not None:

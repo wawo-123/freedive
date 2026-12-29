@@ -35,6 +35,7 @@ from ..telemetry import Telemetry
 from ..types import Frame
 from .guard import (
     PaintEditGuard, RunGuard, compact_confirmed, compare_thumbnails, detect_risky_modal,
+    is_save_dialog, is_save_dialog_reply_allowed,
     simple_window_task,
 )
 from .prompt import build_context, system_prompt
@@ -53,7 +54,9 @@ _MULTI_CLOSE_INTENT = re.compile(
     re.I,
 )
 _DIALOG_ONLY_TASK = re.compile(
-    r"^(?:(?:嗯|哦|那个|哎|好|行)[，,、\s]*)?(?:不要保存|不保存|别保存|放弃保存|保存|取消|确定|确认|算了)[。！!.]*$",
+    r"^(?:(?:嗯|哦|那个|哎|好|行|请|帮我)[，,、\s]*)?"
+    r"(?:(?:点击?|选(?:择)?|按)?(?:不要保存|不保存|别保存|放弃保存|不用保存|别存了?|保存|取消|确定|确认|算了|我已知悉|知道了)|"
+    r"(?:关掉|关闭)(?:这个)?(?:弹窗|提示|对话框))[。！!.]*$",
     re.I,
 )
 _EDITOR_WINDOW = re.compile(
@@ -368,6 +371,10 @@ class Brain:
         self._last_typed_text: str | None = None
         self._last_typed_click: tuple[float, float] | None = None
         self._last_click_pos: tuple[float, float] | None = None
+        self._same_click_pos: tuple[float, float] | None = None
+        self._same_click_count = 0
+        self._turn_typed_ok = False
+        self._prev_turn_typed_ok = False
         self._alt_f4_count = 0
         self._turn_waited = False
         self._prev_turn_mutated = False
@@ -576,7 +583,18 @@ class Brain:
             return
         self._turn_verbs.add(cmd.verb)
         if self.refuses(cmd):
+            if self.cfg.guide and cmd.verb == "point":
+                self.feedback.append(
+                    'Refused bare `point "name"` (no pointer lane in guide/annotation mode). '
+                    'Use numeric coordinates: `arrow X1 Y1 X2 Y2 "label"`, `circle X Y R "label"`, '
+                    '`highlight X Y W H "label"`, or `point X Y "label"`.'
+                )
             self._refuse(cmd, timing, assessment)
+            return
+        if cmd.verb == "point" and self.pointer is None:
+            if assessment is not None:
+                assessment.cancel()
+            await self._point(cmd, timing, frame)
             return
         self._showed = True
         if cmd.verb == "inspect":
@@ -628,6 +646,32 @@ class Brain:
             self.print(f"  DENIED {cmd.raw}: {verdict.reason}")
             self._finish_timing(timing)
             return
+        # Skip repeating a `close` on a window that was already closed/absent or refused as protected in this task.
+        if not self.cfg.guide and cmd.verb == "close":
+            close_key = str(cmd.args.get("text", "")).strip().lower()
+            refused = getattr(self, "_refused_protected_closes", None)
+            if refused and close_key in refused:
+                timing.dispatched_t = self.clock.now()
+                timing.extra["verdict"] = "skip_protected_close"
+                self.confirmed.append(f"{cmd.as_written} (skipped: protected window already refused)")
+                self.feedback.append(
+                    f"PROTECTED WINDOW {close_key!r} was ALREADY refused and must NOT be closed. "
+                    "Do NOT retry `close` on it. Finish any remaining non-protected targets and immediately call `done` "
+                    "telling the user it is protected and was not closed."
+                )
+                self._finish_timing(timing)
+                return
+            closed_ok = getattr(self, "_closed_targets", None)
+            if closed_ok and close_key in closed_ok:
+                timing.dispatched_t = self.clock.now()
+                timing.extra["verdict"] = "skip_duplicate_close"
+                self.confirmed.append(f"{cmd.as_written} (skipped: already closed)")
+                self.feedback.append(
+                    f"Skipped duplicate close {close_key!r}: already closed or no visible window remaining. "
+                    "Write `done` immediately."
+                )
+                self._finish_timing(timing)
+                return
         # Prevent a VLM from repeating an `open` already completed in this task:
         # each repeat launches another browser tab/window. Allow explicit reopen
         # intent such as "重新打开" or "新标签页".
@@ -647,6 +691,37 @@ class Brain:
                 self._log("duplicate_open_skipped", line=cmd.raw)
                 self._finish_timing(timing)
                 return
+        # Prevent repeating the exact same click on a single-click web button/tab/checkbox
+        # whose click only triggers a subtle status/background event (diff ~ 0).
+        if (
+            not self.cfg.guide
+            and not self.cfg.dry_run
+            and not self.cfg.video_edit
+            and not self._playing_game()
+            and cmd.verb == "click"
+            and not _DRAW_TASK.search(self.task or "")
+            and not re.search(r"两下|两次|连点|三下|三次|再点|双击|多点|twice|again|\d+\s*[次下]|times", self.task or "", re.I)
+        ):
+            cx, cy = cmd.args.get("x"), cmd.args.get("y")
+            prev_cp = getattr(self, "_same_click_pos", None)
+            prev_cc = getattr(self, "_same_click_count", 0)
+            if isinstance(cx, (int, float)) and isinstance(cy, (int, float)) and prev_cp is not None:
+                dist = ((cx - prev_cp[0]) ** 2 + (cy - prev_cp[1]) ** 2) ** 0.5
+                single_click_task = bool(
+                    re.search(r"点击|单击|点一下|切换|勾选", self.task or "")
+                    and not re.search(r"然后|之后|接着|并且|输入|打字|写下|搜索|关闭|打开", self.task or "")
+                )
+                if dist <= 12 and ((single_click_task and prev_cc >= 1) or prev_cc >= 2):
+                    timing.dispatched_t = self.clock.now()
+                    timing.extra["verdict"] = "skip_duplicate_click"
+                    self.confirmed.append(f"{cmd.as_written} (skipped: duplicate click)")
+                    self.feedback.append(
+                        "Skipped duplicate click at the exact same button/coordinates (already clicked in this task). "
+                        "Write done immediately if the requested button/tab/checkbox was already clicked, "
+                        "or click a different control if another step is still needed."
+                    )
+                    self._finish_timing(timing)
+                    return
         # Prevent VLM double-typing identical text across turns (or twice in one turn)
         # unless the field was cleared/undone/switched or the user explicitly asked to repeat.
         if (
@@ -684,6 +759,35 @@ class Brain:
         # 3) Never allow a second alt+f4 in the same task unless multi-close was asked.
         if not self.cfg.guide and cmd.verb == "press":
             keys_lc = {str(k).lower() for k in (cmd.args.get("keys") or ())}
+            # Never allow ctrl+shift+w (closes the entire browser window) for "关闭其他标签页".
+            if ({"ctrl", "shift", "w"} <= keys_lc or {"control", "shift", "w"} <= keys_lc) and re.search(
+                r"其他标签|别的标签|其余标签|other\s+tabs", self.task or "", re.I
+            ):
+                timing.dispatched_t = self.clock.now()
+                timing.extra["verdict"] = "deny_close_window_for_tabs"
+                self.confirmed.append(f"{cmd.as_written} (blocked: closes entire window, not other tabs)")
+                self.feedback.append(
+                    "BLOCKED `ctrl+shift+w`: that closes the ENTIRE browser window! "
+                    "To close other tabs, right-click the active tab and click '关闭其他标签页' / 'Close other tabs'."
+                )
+                self._finish_timing(timing)
+                return
+            # In Windows Explorer, ctrl+shift+n creates a FOLDER, never a text file.
+            win_t = ((self.table.window_title if self.table and self.table.window_title else "") or self.active_window_title()).lower()
+            if ({"ctrl", "shift", "n"} <= keys_lc or {"control", "shift", "n"} <= keys_lc) and (
+                "文件资源管理器" in win_t or "file explorer" in win_t or "explorer" in win_t
+            ) and re.search(r"文本文档|文本文件|记事本文件|\.txt\b|text\s+file|text\s+document", self.task or "", re.I) and not re.search(
+                r"文件夹|目录|folder|directory", self.task or "", re.I
+            ):
+                timing.dispatched_t = self.clock.now()
+                timing.extra["verdict"] = "deny_folder_shortcut_for_txt"
+                self.confirmed.append(f"{cmd.as_written} (blocked: creates folder, not text file)")
+                self.feedback.append(
+                    "BLOCKED `ctrl+shift+n`: in Windows Explorer, ctrl+shift+n creates a FOLDER, NOT a text document! "
+                    "Right-click empty space in the folder -> 新建(W) -> 文本文档(T), or use the top toolbar '新建' menu."
+                )
+                self._finish_timing(timing)
+                return
             if {"alt", "f4"} <= keys_lc or {"option", "f4"} <= keys_lc:
                 reported_win = (
                     (self.table.window_title if self.table and self.table.window_title else "")
@@ -727,13 +831,16 @@ class Brain:
         if not self.cfg.guide and not self.cfg.dry_run and cmd.verb in MUTATING:
             latest = self.elements.for_frame(frame.width, frame.height) if self.elements else None
             risk = detect_risky_modal(self.table) or detect_risky_modal(latest)
-            if risk:
-                message = f"检测到敏感提示「{risk}」，已停止操作，请手动处理。"
+            if risk and not is_save_dialog_reply_allowed(risk, self.task):
+                if is_save_dialog(risk):
+                    message = f"检测到保存提示（「{risk}」），未自动点击。请直接说「保存」「不保存」或「取消」。"
+                else:
+                    message = f"检测到敏感提示「{risk}」，已停止操作，请手动处理。"
                 timing.extra["verdict"] = "deny"
                 self._finish_timing(timing)
-                self._log("guard_stop", reason="sensitive_modal", message=message)
+                self._log("guard_stop", reason="save_dialog" if is_save_dialog(risk) else "sensitive_modal", message=message)
                 self.killswitch.trigger(message)
-                self.interrupt("sensitive_modal")
+                self.interrupt("save_dialog" if is_save_dialog(risk) else "sensitive_modal")
                 return
         res = await self.executor.execute(cmd, frame)
         if res.error is None and not self.cfg.dry_run:
@@ -742,9 +849,12 @@ class Brain:
                 if len(norm_typed) >= 2:
                     self._last_typed_text = norm_typed
                     self._last_typed_click = getattr(self, "_last_click_pos", None)
+                self._turn_typed_ok = True
             elif cmd.verb == "open":
                 self._last_typed_text = None
                 self._last_typed_click = None
+                self._same_click_pos = None
+                self._same_click_count = 0
             elif cmd.verb in ("click", "double"):
                 cx, cy = cmd.args.get("x"), cmd.args.get("y")
                 if isinstance(cx, (int, float)) and isinstance(cy, (int, float)):
@@ -756,6 +866,12 @@ class Brain:
                         if ((cx - self._last_typed_click[0]) ** 2 + (cy - self._last_typed_click[1]) ** 2) ** 0.5 > 40:
                             self._last_typed_text = None
                     self._last_click_pos = (float(cx), float(cy))
+                    prev_cp = getattr(self, "_same_click_pos", None)
+                    if prev_cp is not None and ((cx - prev_cp[0]) ** 2 + (cy - prev_cp[1]) ** 2) ** 0.5 <= 12:
+                        self._same_click_count = getattr(self, "_same_click_count", 0) + 1
+                    else:
+                        self._same_click_pos = (float(cx), float(cy))
+                        self._same_click_count = 1
             elif cmd.verb in ("el_press", "el_rclick"):
                 self._last_typed_text = None
             elif cmd.verb == "press":
@@ -797,6 +913,10 @@ class Brain:
             status += ", would ask user" if self.cfg.dry_run else ""
         self.confirmed.append(f"{cmd.as_written} ({status})")
         self._report(cmd, res.events, verdict, timing)
+        if cmd.verb == "close" and res.error is None:
+            closed_ok = getattr(self, "_closed_targets", None)
+            if closed_ok is not None:
+                closed_ok.add(str(cmd.args.get("text", "")).strip().lower())
         if cmd.verb == "open" and res.error is None:
             self._opened = cmd.args["text"]
             key = open_target_key(cmd.args["text"])
@@ -807,7 +927,37 @@ class Brain:
                 self._opened_sites.add(site)
         if res.error:
             timing.extra["error"] = res.error
-            self.feedback.append(f"{cmd.as_written} failed: {res.error}")
+            if self.cfg.guide and res.error == "stale_target":
+                self._showed = False
+                self._turn_verbs.discard(cmd.verb)
+            if cmd.verb == "close" and ("检测到保存提示" in res.error or "等待响应或保存确认" in res.error):
+                closed_ok = getattr(self, "_closed_targets", None)
+                if closed_ok is not None:
+                    closed_ok.add(str(cmd.args.get("text", "")).strip().lower())
+                self.feedback.append(
+                    f"SAVE DIALOG OPEN: {res.error} "
+                    "Do NOT retry `close` or `alt+f4`. If the user explicitly asked not to save, click '不保存'/'Don't save'; "
+                    "otherwise use `say` to ask the user whether to save, don't save, or cancel, then call `done`."
+                )
+            elif cmd.verb == "close" and ("以管理员权限运行" in res.error or "无法关闭" in res.error):
+                closed_ok = getattr(self, "_closed_targets", None)
+                if closed_ok is not None:
+                    closed_ok.add(str(cmd.args.get("text", "")).strip().lower())
+                self.feedback.append(
+                    f"CLOSE BLOCKED: {res.error} "
+                    "Do NOT retry `close` or `alt+f4`. Report the exact reason concisely with `say` (do NOT claim there is a save dialog unless one was explicitly detected), then call `done`."
+                )
+            elif cmd.verb == "close" and "已拒绝关闭受保护窗口" in res.error:
+                refused = getattr(self, "_refused_protected_closes", None)
+                if refused is not None:
+                    refused.add(str(cmd.args.get("text", "")).strip().lower())
+                self.feedback.append(
+                    f"{cmd.as_written} REFUSED (PROTECTED APP): {res.error}. "
+                    "Do NOT retry closing this protected app. Finish any other non-protected targets and immediately call `done` "
+                    "explaining that this protected window was refused."
+                )
+            else:
+                self.feedback.append(f"{cmd.as_written} failed: {res.error}")
         self._finish_timing(timing)
 
     async def _point(self, cmd: Command, timing: ActionTiming, frame: Frame) -> None:
@@ -961,6 +1111,12 @@ class Brain:
                         "If the task is complete write done; otherwise verify the target window is in front "
                         "or try a different control."
                     )
+                elif getattr(self, "_prev_turn_typed_ok", False) and not self.cfg.dry_run:
+                    note = (
+                        "WARNING: Screen looks completely unchanged after typing — the target input box was probably "
+                        "not focused or covered by a popup. Do NOT call done yet; verify the actual visible input box "
+                        "and clear/dismiss any covering dialog before typing again."
+                    )
                 elif (
                     self._prev_turn_mutated
                     and not self.cfg.dry_run
@@ -969,9 +1125,9 @@ class Brain:
                 ):
                     note = (
                         f"Note: Screen still looks visually unchanged right after the last action "
-                        f"({last_action_age_ms} ms ago). If the app or page may still be loading, write "
-                        "wait 300 instead of repeating the action; otherwise verify window focus or try "
-                        "a different shortcut/#N element."
+                        f"({last_action_age_ms} ms ago). If the click already hit the requested button/tab/checkbox "
+                        "(e.g. a web button that only emits a background event or toggles state), write done instead of "
+                        "clicking it again; if the app may still be loading, write wait 300."
                     )
                 else:
                     note = (
@@ -1595,6 +1751,10 @@ class Brain:
         self._last_typed_text: str | None = None
         self._last_typed_click: tuple[float, float] | None = None
         self._last_click_pos: tuple[float, float] | None = None
+        self._same_click_pos: tuple[float, float] | None = None
+        self._same_click_count = 0
+        self._turn_typed_ok = False
+        self._prev_turn_typed_ok = False
         self._alt_f4_count = 0
         self._last_action_cmd = ""
         self._last_action_t = None
@@ -1605,6 +1765,8 @@ class Brain:
         self._turn_alt_f4_sent = False
         self._opened_targets.clear()
         self._opened_sites.clear()
+        self._refused_protected_closes: set[str] = set()
+        self._closed_targets: set[str] = set()
         start_window_title = (self.table.window_title if self.table and self.table.window_title else "") or self.active_window_title()
         self._turn_waited = False
         self._prev_turn_mutated = False
@@ -1682,8 +1844,10 @@ class Brain:
                 early = asyncio.create_task(self._early_done())
             self._prev_turn_mutated = self._turn_mutated
             self._prev_turn_waited = self._turn_waited
+            self._prev_turn_typed_ok = getattr(self, "_turn_typed_ok", False)
             self._turn_mutated = False
             self._turn_waited = False
+            self._turn_typed_ok = False
             self._inspected = self._showed = self._refused_turn = False
             self._turn_verbs = set()
             self._guard.begin_turn()
@@ -1756,6 +1920,26 @@ class Brain:
                 result.status, result.summary = "stopped", self.killswitch.reason or "stopped"
                 break
             if self.cfg.guide and self._showed and (self._done_summary is not None or not self._inspected):
+                # If an explicit screen-annotation task spoke without actually drawing any overlay shape yet,
+                # give it one follow-up turn to emit arrow/circle/highlight/point with numeric coordinates.
+                if (
+                    turn == 1
+                    and not (self._turn_verbs & {"circle", "heart", "star", "arrow", "highlight", "point_at", "el_point", "clear"})
+                    and re.search(
+                        r"箭头|圈出|圈一下|高亮|框出|标记出|标注|指出.*位置|指一下|"
+                        r"爱心|心形|红心|桃心|五角星|星星|星形|"
+                        r"画一?[个颗].*(?:圆|圈|框|矩形|箭头|爱心|心形|五角星|星星)",
+                        self.task or "",
+                    )
+                ):
+                    self._done_summary = None
+                    self.feedback.append(
+                        'You have NOT drawn any overlay marker yet. Emit `arrow X1 Y1 X2 Y2 "label"`, '
+                        '`circle X Y R "label"`, `highlight X Y W H "label"`, `heart X Y R "label"`, '
+                        '`star X Y R "label"`, or `point X Y "label"` '
+                        'using numeric coordinates now (never bare `point "name"`).'
+                    )
+                    continue
                 # If the model only emitted a marker/note on turn 1 without speaking an
                 # answer yet, give it one follow-up turn to actually explain in words.
                 if (

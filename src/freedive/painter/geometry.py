@@ -109,6 +109,10 @@ def render_normalized(rows: list, *, w=800, h=800, detail=False) -> PaintingPlan
         width = int(width)
         if not 2 <= width <= (8 if detail else 48):
             raise ValueError("Invalid brush size")
+        if len(coords) == 3 and kind in ("circle", "dot", "ellipse"):
+            cx, cy, r = coords
+            coords = [cx, cy, r, r]
+            kind = "ellipse"
         if len(coords) % 2 or not all(type(v) in (float, int) and 0 <= v <= 1000 for v in coords):
             raise ValueError("Invalid drawing coordinates")
         if not isinstance(kind, str):
@@ -117,7 +121,7 @@ def render_normalized(rows: list, *, w=800, h=800, detail=False) -> PaintingPlan
         if repeats[tuple(row)] > 3:
             raise ValueError("Repeated identical strokes")
         pts = [(x*w/1000, y*h/1000) for x, y in zip(coords[::2], coords[1::2])]
-        if kind == "ellipse" and len(pts) == 2:
+        if kind in ("ellipse", "circle", "oval") and len(pts) == 2:
             (x, y), (rx, ry) = pts
             if min(rx, ry) < 1 or x-rx < -1e-5 or y-ry < -1e-5 or x+rx > w+1e-5 or y+ry > h+1e-5:
                 raise ValueError("Invalid ellipse")
@@ -132,6 +136,8 @@ def render_normalized(rows: list, *, w=800, h=800, detail=False) -> PaintingPlan
         elif kind in ("rect", "rectangle") and len(pts) == 2:
             (x1, y1), (x2, y2) = pts
             pts = [(x1, y1), (x2, y1), (x2, y2), (x1, y2), (x1, y1)]
+        elif kind in ("line", "segment") and len(pts) >= 2:
+            pass
         elif kind != "line":
             raise ValueError("Unknown shape")
         length = _path_length(pts)

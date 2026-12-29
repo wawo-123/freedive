@@ -256,7 +256,7 @@ class SpeechGate:
                 self.voiced = self.quiet = 0
         return 'idle'
 
-    def feed(self, pcm, rms):
+    def feed(self, pcm, rms, *, end_frames: int | None = None):
         threshold = max(60.0, self.noise * 2.15)
         if not self.chunks:
             self.preroll.append(pcm)
@@ -291,6 +291,57 @@ class SpeechGate:
         self.quiet = self.quiet + 1 if rms < max(45, threshold * 0.69) else 0
         if self.quiet:
             self.background.clear()
-        if self.quiet >= END_FRAMES:
+        limit_quiet = END_FRAMES if end_frames is None else max(END_FRAMES, int(end_frames))
+        if self.quiet >= limit_quiet:
             return 'end'
         return 'speech'
+
+
+_INCOMPLETE_FILLER_RE = re.compile(
+    r"^(?:喂|嗯|啊|呃|额|哦|咳|咳咳|那个|哎|哎呀|喂喂|你好呀?|听到没有|在吗)[，,。！？、\s]*$"
+)
+_INCOMPLETE_CLAUSE_RE = re.compile(
+    r"(?:^(?:怎么|如何)(?:打开|启动|关闭|使用|操作).{1,12}[？?]$|[，,、：:]$|^(?:帮我|请|麻烦|那个|我想|我要)$)"
+)
+
+
+def is_incomplete_prefix(text: str) -> bool:
+    """Return True if a short utterance looks like a filler/wake word or incomplete lead-in clause."""
+    s = (text or "").strip()
+    if not s or len(s) > 20:
+        return False
+    return bool(_INCOMPLETE_FILLER_RE.match(s) or _INCOMPLETE_CLAUSE_RE.search(s))
+
+
+class UtteranceStitcher:
+    """Hold an incomplete lead-in phrase briefly and stitch the follow-up utterance onto it."""
+
+    def __init__(self, window_s: float = 1.2):
+        self.window_s = float(window_s)
+        self._pending: str = ""
+        self._pending_t: float = 0.0
+
+    def flush(self) -> str:
+        text, self._pending, self._pending_t = self._pending, "", 0.0
+        return text
+
+    def push(self, text: str, now: float) -> str:
+        """Return merged text immediately when complete, or '' while waiting for continuation."""
+        clean = (text or "").strip()
+        if not clean:
+            if self._pending and (now - self._pending_t) > self.window_s:
+                return self.flush()
+            return ""
+        if self._pending:
+            if (now - self._pending_t) <= self.window_s:
+                merged = f"{self._pending}{clean}"
+                self._pending = ""
+                self._pending_t = 0.0
+                return merged
+            self.flush()
+            return clean
+        if is_incomplete_prefix(clean):
+            self._pending = clean
+            self._pending_t = now
+            return ""
+        return clean

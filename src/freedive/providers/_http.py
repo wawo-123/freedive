@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 from typing import Any, AsyncIterator
 
 import httpx
@@ -27,11 +28,35 @@ def _origin(url: str) -> str:
     return f"{target.scheme}://{target.netloc.decode('ascii')}"
 
 
+def _sanitize_no_proxy_env() -> None:
+    """Drop/normalize unbracketed IPv6 literals in NO_PROXY that crash httpx.URLPattern."""
+    for key in ("NO_PROXY", "no_proxy"):
+        val = os.environ.get(key)
+        if not val or ":" not in val:
+            continue
+        cleaned: list[str] = []
+        changed = False
+        for part in val.split(","):
+            tok = part.strip()
+            if not tok:
+                continue
+            # Unbracketed IPv6 (e.g. "::1" or "::1/128") causes httpx.InvalidURL(":1").
+            if tok.count(":") >= 2 and not tok.startswith("["):
+                changed = True
+                continue
+            cleaned.append(tok)
+        if changed:
+            os.environ[key] = ",".join(cleaned)
+
+
 def _new_client(base_url: str, keepalive: float = 5.0) -> httpx.AsyncClient:
+    trust_env = not _is_loopback(httpx.URL(base_url).host)
+    if trust_env:
+        _sanitize_no_proxy_env()
     return httpx.AsyncClient(
         timeout=DEFAULT_TIMEOUT,
         headers={"user-agent": USER_AGENT},
-        trust_env=not _is_loopback(httpx.URL(base_url).host),
+        trust_env=trust_env,
         limits=httpx.Limits(max_connections=100, max_keepalive_connections=20, keepalive_expiry=keepalive),
     )
 

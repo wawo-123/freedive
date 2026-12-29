@@ -209,3 +209,68 @@ def test_session_stop_cancels_queue_and_parallel_jobs(monkeypatch):
         await s.close()
 
     asyncio.run(run())
+
+
+def test_multitask_bare_zai_and_parallel_qa():
+    from freedive.tasks.orchestrator import strip_queue_prefix
+
+    assert [s.text for s in split_tasks("打开画图再打开记事本")] == ["打开画图", "打开记事本"]
+    assert [s.text for s in split_tasks("打开设置再打开资源管理器")] == ["打开设置", "打开资源管理器"]
+    assert len(split_tasks("我想再打开记事本")) == 1
+
+    s1 = split_tasks("一边打开记事本一边问今天星期几")
+    assert [(s.text, s.lane) for s in s1] == [("打开记事本", "gui"), ("问今天星期几", "parallel_qa")]
+
+    s2 = split_tasks("打开浏览器搜索人工智能，顺便讲个冷笑话")
+    assert [(s.text, s.lane) for s in s2] == [("打开浏览器搜索人工智能", "gui"), ("讲个冷笑话", "parallel_qa")]
+
+    assert strip_queue_prefix("做完这个再打开计算器") == "打开计算器"
+
+
+def test_session_clear_queue_on_new_command_and_failure():
+    async def run():
+        cfg = Config(provider="fake:demo", decider="local", dry_run=True)
+        s = Session(cfg, ws=None)
+        s.modes = {"dry-run", "drive"}
+        s.mode = "dry-run"
+        qt = s.tasks.add("残留子任务", activate=False)
+        s.task_queue.append((qt.id, qt.title, None))
+        s.chain_results.append(("旧任务", "done", "180"))
+        s._clear_task_queue()
+        assert not s.task_queue
+        assert not s.chain_results
+        assert qt.id in s.stopped
+        await s.close()
+
+    asyncio.run(run())
+
+
+def test_session_chained_subtask_keeps_windows_utility(monkeypatch):
+    async def run():
+        cfg = Config(provider="fake:demo", decider="local", dry_run=False)
+        s = Session(cfg, ws=None)
+        s.modes = {"dry-run", "drive"}
+        s.mode = "drive"
+        s.consent = True
+        s.capabilities = {"windows.utilities"}
+        s.local = False
+        called = []
+
+        def fake_start_instant(text, intent, mode=None, decider=None, *, key=None, **_kw):
+            called.append((text, intent.kind, intent.utility, key))
+            return {"task_id": key or 1, "title": text}
+
+        s.start_instant = fake_start_instant  # type: ignore[method-assign]
+        t_q = s.tasks.add("打开计算器算12×15", activate=False)
+        await s.start(
+            "打开计算器算12×15",
+            key=t_q.id,
+            context="Queued next tasks (do NOT start them yet; focus only on the current task):\n- 打开记事本记下结果",
+        )
+        assert len(called) == 1
+        assert called[0][2] == "calculator"
+        assert called[0][3] == t_q.id
+        await s.close()
+
+    asyncio.run(run())
+

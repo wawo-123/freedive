@@ -8,7 +8,7 @@ from ..act.quartz import DryRunBackend
 from ..act.executor import Executor, ExecResult
 from ..brain.loop import Brain
 from ..clock import ActionTiming
-from ..commands import COORD_VERBS, ELEMENT_REF_VERBS, GUIDE_VERBS, MUTATING, Command, describe_command, parse_line
+from ..commands import COORD_VERBS, ELEMENT_REF_VERBS, GUIDE_VERBS, INK_VERBS, MUTATING, Command, describe_command, parse_line
 from ..safety.gate import SafetyGate, Verdict
 from ..painter import PAINT_TIMEOUT_S
 
@@ -30,9 +30,11 @@ def target(cmd, frame):
 def stale(cmd, frame, latest, now):
     if cmd.verb in ELEMENT_REF_VERBS:
         return False  # the client re-reads the element itself before acting
-    if cmd.verb in ("drag", "stroke", "move", "scroll", "hold", "release"):
-        # Multi-stroke drawing / dragging intentionally modifies pixels mid-turn;
-        # only abort if the screen geometry itself changed.
+    if cmd.verb in ("drag", "stroke", "move", "scroll", "hold", "release") or cmd.verb in INK_VERBS:
+        # Multi-stroke drawing / dragging intentionally modifies pixels mid-turn,
+        # and non-mutating overlay ink (heart/star/circle/arrow/highlight) must
+        # not be silently dropped by live clocks, videos, or Task Manager graphs.
+        # Only abort if the screen geometry itself changed.
         if latest is frame:
             return False
         return (frame.width, frame.height, frame.meta.get("display")) != (

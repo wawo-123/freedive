@@ -126,13 +126,36 @@ _ZH_SHORTCUTS = {
     "复制": "control+c",
     "粘贴": "control+v",
     "全选": "control+a", "切换窗口": "option+tab",
-    "新建标签页": "control+t", "打开新标签页": "control+t",
+    "新建标签页": "control+t", "打开新标签页": "control+t", "开个新标签页": "control+t", "再开个标签页": "control+t",
     "关闭当前标签页": "control+w", "关闭标签页": "control+w", "关掉标签页": "control+w", "关掉当前标签页": "control+w",
+    "关掉这个标签页": "control+w", "关闭这个标签页": "control+w", "把这个标签页关掉": "control+w",
+    "把当前标签页关掉": "control+w", "把标签页关掉": "control+w", "把当前标签页关闭": "control+w", "把标签页关闭": "control+w",
     "恢复标签页": "control+shift+t", "重新打开关闭的标签页": "control+shift+t",
+    "恢复关闭的标签页": "control+shift+t", "恢复刚才关闭的标签页": "control+shift+t",
+    "新建无痕窗口": "control+shift+n", "打开无痕窗口": "control+shift+n",
+    "新建隐私窗口": "control+shift+n", "打开隐私窗口": "control+shift+n",
+    "后退": "alt+left", "返回上一页": "alt+left", "后退一页": "alt+left", "网页后退": "alt+left",
+    "前进": "alt+right", "前进一页": "alt+right", "网页前进": "alt+right",
+    "放大页面": "control+=", "页面放大": "control+=", "把网页放大": "control+=", "把网页放大一点": "control+=",
+    "把页面放大": "control+=", "把页面放大一点": "control+=", "网页放大": "control+=",
+    "缩小页面": "control+-", "页面缩小": "control+-", "把网页缩小": "control+-", "把网页缩小一点": "control+-",
+    "把页面缩小": "control+-", "把页面缩小一点": "control+-", "网页缩小": "control+-",
+    "重置缩放": "control+0", "恢复默认大小": "control+0", "缩放重置": "control+0", "恢复默认缩放": "control+0",
+    "打开历史记录": "control+h", "历史记录": "control+h", "查看历史记录": "control+h",
+    "打开历史页面": "control+h", "看历史记录": "control+h",
+    "打开下载记录": "control+j", "下载记录": "control+j", "查看下载": "control+j",
+    "打开下载页面": "control+j", "查看下载记录": "control+j",
+    "打开收藏夹": "control+shift+o", "打开书签": "control+shift+o", "查看书签": "control+shift+o", "查看收藏夹": "control+shift+o",
+    "加入书签": "control+d", "添加书签": "control+d", "收藏当前网页": "control+d", "收藏这个页面": "control+d", "收藏网页": "control+d", "加入收藏": "control+d",
+    "全屏浏览": "f11", "进入全屏": "f11", "退出全屏": "f11", "切换全屏": "f11",
+    "重新加载": "control+r", "重新加载页面": "control+r", "刷新网页": "control+r",
+    "往上翻一页": "pageup", "向上翻页": "pageup", "往上翻页": "pageup",
+    "往下翻一页": "pagedown", "向下翻页": "pagedown", "往下翻页": "pagedown",
     "保存": "control+s", "保存文件": "control+s", "保存当前文件": "control+s", "保存一下": "control+s",
     "聚焦地址栏": "control+l", "刷新页面": "control+r", "刷新": "f5",
     "页内查找": "control+f", "上一页": "pageup", "下一页": "pagedown",
     "回到顶部": "control+home", "回到底部": "control+end",
+    "滑到顶部": "control+home", "滑到底部": "control+end",
     "显示桌面": "win+d", "最小化所有窗口": "win+d", "回到桌面": "win+d", "返回桌面": "win+d",
     "区域截图": "win+shift+s", "截屏": "win+shift+s", "截图": "win+shift+s",
     "打开剪贴板": "win+v", "剪贴板历史": "win+v", "查看剪贴板": "win+v",
@@ -199,7 +222,7 @@ _ZH_PAINT_STYLE = re.compile(
     r"^(?:用)?(素描|简笔画|线稿|速写|水墨|国画|油画|水彩)(?:风格)?(?:画|绘制|绘)?(?:一幅|一张|一朵|一只|一个|幅|张|朵|只|个)?(.+)$"
 )
 _ZH_PAINT_SAVE = re.compile(
-    r"^(?:把?(?:这幅|当前)?(?:画|画作|图片|作品)?)?保存(?:这幅|当前)?(?:画|画作|图片|作品)?(?:到(桌面|图片|文档))?(?:(?:为|叫|命名为|成)\s*([\w.\-\u4e00-\u9fff]+))?$"
+    r"^(?:把?(?:这幅|这个|当前)?(?:画|画作|图片|作品|文件|文档|笔记|文本)?)?保存(?:这幅|这个|当前)?(?:画|画作|图片|作品|文件|文档|笔记|文本)?(?:到(桌面|图片|文档|下载))?(?:(?:为|叫|命名为|成)\s*([\w.\-\u4e00-\u9fff]+))?$"
 )
 _ZH_PAINT = re.compile(
     r"^(?:帮我|给我|请)?(?:再)?(?:精绘|绘制|画(?!面|质|风|幅|像|廊|册|框|报|家|师|笔|法|具|室|展|外)|手绘)\s*"
@@ -212,13 +235,15 @@ _EN_PAINT = re.compile(
 _ZH_OPEN = re.compile(r"^(?:再)?(?:打开|启动|运行)\s*(?:一下|我的|这个|那个)?\s*(.+?)(?:软件|程序|应用|工具|文件夹)?$")
 _ZH_TYPE = re.compile(r"^(?:输入(?!框)|键入|打字|写下)\s*(.*)$")
 _ZH_SCROLL = re.compile(
-    r"^再?(?:向|往)?(上|下)(?:滚|翻|划|滑)(?:动)?"
-    r"(?:(?P<count>[一二两三四五六七八九十]|\d{1,2})(?:下|次|行)?|(?P<small>一?点儿?|一些))?(?:了|啦|啊|吧|一下)?$"
+    r"^再?(?:向|往)?(上|下)(?:多(?P<more>[滑划画])|(?:滚|翻|划|滑)(?:动)?)"
+    r"(?:(?P<count>[一二两三四五六七八九十]|\d{1,2})(?:下|次|行)?|(?P<small>一?点儿?|一些|一个))?(?:了|啦|啊|吧|一下)?$"
 )
 _ZH_TIMED_SCROLL = re.compile(
-    r"^(?:请|帮我|给我)?(?:(?P<slow>慢慢地?|缓慢地?|慢一点|慢点)|(?P<fast>快速地?|快一点|快点))?"
-    r"(?:持续|一直|不停地?)?(?:向|往)(?P<dir>上|下)(?:滚|翻|划|滑)(?:动)?"
-    r"[，,、\s]*(?:再?(?:滚|翻|划|滑)(?:动)?(?:个|了|大约|大概)?)?"
+    r"^(?:请|帮我|给我)?(?:(?P<slow>慢慢地?|缓慢地?|慢一点|慢点)|(?P<fast>快速地?|快一点|快点)|(?![不别没勿])[\u3400-\u9fff]{2})?"
+    r"(?:持续|一直|不停地?)?(?:向|往)(?P<dir>上|下)"
+    r"(?:(?P<slow2>慢慢地?|缓慢地?|慢一点|慢点)|(?P<fast2>快速地?|快一点|快点))?"
+    r"(?:滚|翻|划|滑|拉)(?:动)?"
+    r"[，,、\s]*(?:再?(?:滚|翻|划|滑|拉)(?:动)?(?:个|了|大约|大概)?)?"
     r"(?P<dur>半分钟|[一二两三四五六七八九十百\d]+(?:\.\d+)?\s*(?:秒钟?|分钟?))$"
 )
 _EN_TIMED_SCROLL = re.compile(
@@ -667,8 +692,8 @@ def shortcut(text: str) -> Intent | None:
     if sys.platform != "win32" or not isinstance(text, str) or len(text) > 40:
         return None
     s = text.strip().rstrip(" .。!！").strip()
-    s = re.sub(r"^(?:请|帮我|麻烦|给我)+", "", s).strip()
-    candidate = re.sub(r"(?:一下|吧)$", "", s).strip()
+    s = _ZH_POLITE.sub("", s).strip()
+    candidate = re.sub(r"[，,、\s]*(?:谢谢你?|感谢|麻烦了|拜托了|一下|吧)$", "", s).strip()
     if candidate not in _ZH_SHORTCUTS:
         return None
     keys = parse_combo(_ZH_SHORTCUTS[candidate])
@@ -782,6 +807,9 @@ def question_mode(text: str) -> str:
     s = _ZH_POLITE.sub("", raw).strip()
     if not s:
         return ""
+    # Compound "一边 A 一边 B" tasks containing an explicit GUI action must run in Drive/orchestrator, not read-only Q&A.
+    if re.search(r"一边.{0,40}(?:打开|启动|关闭|关掉|点击|输入|搜索|画|保存|删除|复制|粘贴|运行)", s):
+        return ""
     # Explicit action imperatives belong to the desktop planner, not read-only Q&A.
     if re.match(
         r"^(?:打开|启动|运行|关闭|关掉|点击|单击|双击|右键|拖动|拖拽|滚动|往下|往上|输入|打字|写下|保存|删除|复制|粘贴|画|绘制|手绘|涂|填色|填充|切换|搜索|搜一下|找一下|查找|发送|提交|交给|填入|帮我点|帮我按|按下|撤回|撤销)",
@@ -815,7 +843,7 @@ def question_mode(text: str) -> str:
     clauses = [c.strip() for c in re.split(r"[？?。！!;；]+", s) if c.strip()]
     if len(clauses) >= 2 and any(
         re.match(
-            r"^(?:打开|启动|运行|关闭|关掉|记录一下|记录|记一下|记下|写一下|写下|输入|打字|点击|搜索|画|保存|删除|复制|粘贴|提交|发送|执行|去做|帮我做|干这个|做这个)",
+            r"^(?:请|帮我|给我|麻烦)?(?:打开|启动|运行|关闭|关掉|记录一下|记录|记一下|记下|写一下|写下|输入|打字|点击|搜索|画|保存|删除|复制|粘贴|提交|发送|执行|去做|做这个|干这个)",
             c,
             re.I,
         )
@@ -825,8 +853,9 @@ def question_mode(text: str) -> str:
     is_q = (
         s.endswith(("?", "？", "吗", "吗。", "呢", "呢。"))
         or bool(re.search(
-            r"^(?:请问|问一下|问下|想知道|什么是|啥是|为什么|为啥|怎么|如何|哪里|哪个|哪儿|能不能解释|帮我解释|帮我总结|帮我翻译|帮我看看|看一下|看看|仔细看|看屏幕|讲解|讲一下|讲讲|解题|求解|解答|告诉我|介绍下|介绍一下|解释一下|分析一下|总结一下)|"
-            r"(?:是什么意思|是什么|怎么回事|咋回事|怎么解决|怎么解|解题思路|讲解一下|给我讲|怎么办|怎么用|有什么用|有什么区别|是多少|是什么软件|写的什么|讲的什么|报什么错|什么错误|哪里出错)",
+            r"^(?:请问|问一下|问下|问(?:今天|明天|昨天|现在|星期|几号)|想知道|什么是|啥是|为什么|为啥|怎么|如何|哪里|哪个|哪儿|能不能解释|帮我解释|帮我总结|帮我翻译|帮我看看|看一下|看看|仔细看|看屏幕|讲解|讲一下|讲讲|解题|求解|解答|告诉我|介绍下|介绍一下|解释一下|分析一下|总结一下|读一下|念一下|念出来|读出来|读取)|"
+            r"^(?:讲|说|来)(?:个|一个|段|一下).{0,16}(?:冷?笑话|故事|段子|脑筋急转弯)|"
+            r"(?:是什么意思|是什么|怎么回事|咋回事|怎么解决|怎么解|解题思路|讲解一下|给我讲|怎么办|怎么用|有什么用|有什么区别|是多少|是什么软件|写的什么|讲的什么|报什么错|什么错误|哪里出错|星期几|今天几号|有哪些|有哪几个|哪几个|都有什么|干什么的|干嘛的|用来做什么|什么作用|什么功能)",
             s,
             re.I,
         ))
@@ -835,7 +864,7 @@ def question_mode(text: str) -> str:
     if not is_q:
         return ""
     if re.search(
-        r"屏幕|当前|这个|这里|这段|这张|这页|这道题|这题|题目|几何|图形|图中|公式|页面|网页|窗口|界面|画面|报错|错误|提示|日志|代码|图片|文档|表格|文章|邮件|上面|下面|左边|右边|软件|程序|"
+        r"屏幕|当前|这个|这里|这段|这张|这页|这道题|这题|题目|几何|图形|图中|图里|图表|架构图|流程图|拓扑图|节点|图标|对比|表里|公式|页面|网页|窗口|界面|画面|报错|错误|提示|日志|代码|图片|文档|表格|文章|邮件|上面|下面|左边|右边|左侧|右侧|顶部|底部|左上角|右上角|左下角|右下角|导航|菜单|按钮|输入框|搜索框|订单|金额|价格|软件|程序|"
         r"\b(?:screen|window|this|here|error|code|page|image|current|visible)\b",
         s,
         re.I,
@@ -884,6 +913,7 @@ def _match_zh(text: str) -> Intent | None:
     from .audio.voice_commands import repair_spoken_command
 
     s = _ZH_POLITE.sub("", text.strip()).strip()
+    s = re.sub(r"[，,、\s]*(?:谢谢你?|感谢|麻烦了|拜托了)(?=[。.!！]?$)", "", s).strip()
     s = repair_app_prefix(re.sub(r"^开一下", "打开", s))
     s = repair_spoken_command(s)
     # Match the command first. Never apply app-name corrections to dictated text.
@@ -959,23 +989,30 @@ def _match_zh(text: str) -> Intent | None:
         return Intent("batch", text="清空画布", lines=("press control+a", "wait 60", "press forwarddelete", "wait 60", "press escape"))
 
     m = _ZH_PAINT_SAVE.match(s)
-    if m and (m.group(1) or m.group(2) or "画" in s or "作品" in s):
+    if m and (m.group(1) or m.group(2) or any(k in s for k in ("画", "作品", "文件", "文档", "笔记", "文本"))):
         from pathlib import Path
 
         where = m.group(1) or "桌面"
-        fname = (m.group(2) or f"freedive_art_{int(__import__('time').time()) % 10000}.png").strip()
+        is_text = any(k in s for k in ("文件", "文档", "笔记", "文本")) or (
+            not any(k in s for k in ("画", "图片", "作品")) and foreground_app_family() == "notepad"
+        )
+        default_ext = ".txt" if is_text else ".png"
+        prefix = "freedive_note_" if is_text else "freedive_art_"
+        raw_fname = (m.group(2) or f"{prefix}{int(__import__('time').time()) % 10000}{default_ext}").strip()
+        fname = re.sub(r"\s*下划线\s*", "_", raw_fname).strip()
         if "." not in fname:
-            fname += ".png"
-        sub = {"桌面": "Desktop", "图片": "Pictures", "文档": "Documents"}.get(where, "Desktop")
+            fname += default_ext
+        sub = {"桌面": "Desktop", "图片": "Pictures", "文档": "Documents", "下载": "Downloads"}.get(where, "Desktop")
         full_path = str(Path.home() / sub / fname)
         return Intent(
             "batch",
             text=full_path,
             lines=(
                 "press control+s",
-                "wait 650",
+                "wait 800",
+                "press control+a",
                 "type " + quote(full_path),
-                "wait 120",
+                "wait 150",
                 "press return",
                 "say " + quote(f"已保存到{where}，文件名 {fname}"),
             ),
@@ -1088,9 +1125,9 @@ def _match_zh(text: str) -> Intent | None:
         secs = _parse_zh_duration_s(m.group("dur"))
         if secs is not None and 1.0 <= secs <= 120.0:
             sign = 1 if m.group("dir") == "下" else -1
-            if m.group("slow"):
+            if m.group("slow") or m.group("slow2"):
                 step_ms, dy = 500, sign * 120
-            elif m.group("fast"):
+            elif m.group("fast") or m.group("fast2"):
                 step_ms, dy = 300, sign * 360
             else:
                 step_ms, dy = 500, sign * 240
@@ -1102,6 +1139,8 @@ def _match_zh(text: str) -> Intent | None:
         sign = 1 if m.group(1) == "下" else -1
         count = m.group("count")
         notches = 1 if m["small"] else DEFAULT_NOTCHES
+        if m.group("more") and not count and not m["small"]:
+            notches = DEFAULT_NOTCHES
         if count:
             notches = _ZH_COUNTS[count] if count in _ZH_COUNTS else int(count)
         notches = max(1, min(MAX_NOTCHES, notches))
@@ -1199,7 +1238,7 @@ def screen_annotation(text: str) -> str:
     if re.search(r"画图软件|画图里|画板|画布|绘图软件|在画图|打开画图|照片上|图片上|截图上|\bpaint\b", text, re.I) or re.match(r"(?:请)?(?:帮我)?(?:输入|写下|记下|打字|搜索|翻译|发送)", s):
         return ""
     screen = re.search(r"屏幕|桌面|界面|网页|页面|窗口|图中|图上", s)
-    widget = re.search(r"按钮|按键|图标|选项|菜单|开关|输入框|搜索框|工具栏|入口|位置|标签页", s)
+    widget = re.search(r"按钮|按键|图标|选项|菜单|导航栏|导航|侧边栏|标题栏|状态栏|开关|输入框|搜索框|工具栏|入口|位置|标签页|卡片|提示|警告|报错|金额|价格|订单号|左侧|右侧|顶部|底部|左上角|右上角|左下角|右下角", s)
     if screen and (
         re.search(r"(?:画|绘制|标|标注|标记|贴|显示)(?:直接)?(?:在|到).{0,12}(?:屏幕|界面|页面|图)", s)
         or re.search(r"(?:在|往|到).{0,18}(?:屏幕|界面|页面).{0,8}(?:直接)?(?:画|绘制|标|标注)", s)
@@ -1363,9 +1402,9 @@ def match(text: str, *, last_scroll: tuple[float, int, int] | None = None, now: 
         secs = val * 60.0 if m.group("unit").lower().startswith("m") else val
         if 1.0 <= secs <= 120.0:
             sign = 1 if m.group("dir").lower() == "down" else -1
-            if m.group("slow"):
+            if m.group("slow") or "slow" in low:
                 step_ms, dy = 500, sign * 120
-            elif m.group("fast"):
+            elif m.group("fast") or "fast" in low or "quick" in low:
                 step_ms, dy = 300, sign * 360
             else:
                 step_ms, dy = 500, sign * 240

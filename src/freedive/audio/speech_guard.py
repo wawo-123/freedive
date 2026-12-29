@@ -34,6 +34,8 @@ def is_broadcast_hallucination(text: str) -> bool:
         s = s.replace(traditional, simplified)
     s = re.sub(r"^thanks?(?:you)?(?:for)?watching(?:thisvideo)?$", "谢谢观看", s)
     s = s.replace("amara.org", "字幕由amara制作")
+    if re.search(r"(?:字幕(?:由|制作|提供|翻译|组)|中文字幕).*(?:amara|社区|提供|制作|志愿|翻译|校对)|^字幕由", s):
+        return True
     if not s or len(s) > 160:
         return False
     parts = [p.strip(edge) for p in re.split(r"[。！!？?\n]+", s) if p.strip(edge)]

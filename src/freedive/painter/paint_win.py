@@ -28,14 +28,29 @@ _BRUSH_ALIASES: dict[str, tuple[str, ...]] = {
     "watercolor": ("水彩画笔", "Watercolor brush"),
 }
 
-_BUILTIN_SWATCH_NAMES = frozenset(
-    {
-        "黑色", "灰色", "深红色", "红色", "橙色", "黄色", "绿色", "青绿", "靛蓝色", "紫色",
-        "白色", "浅灰", "褐色", "玫瑰红", "金色", "浅黄色", "酸橙色", "淡青绿色", "蓝灰色", "淡紫色",
-        "Black", "Gray", "Dark red", "Red", "Orange", "Yellow", "Green", "Turquoise", "Indigo", "Purple",
-        "White", "Light gray", "Brown", "Rose", "Gold", "Light yellow", "Lime", "Light turquoise", "Blue-gray", "Lavender",
-    }
-)
+_BUILTIN_SWATCH_RGB: dict[str, tuple[int, int, int]] = {
+    "黑色": (0, 0, 0), "Black": (0, 0, 0),
+    "灰色": (127, 127, 127), "Gray": (127, 127, 127),
+    "深红色": (136, 0, 21), "Dark red": (136, 0, 21),
+    "红色": (237, 28, 36), "Red": (237, 28, 36),
+    "橙色": (255, 127, 39), "Orange": (255, 127, 39),
+    "黄色": (255, 242, 0), "Yellow": (255, 242, 0),
+    "绿色": (34, 177, 76), "Green": (34, 177, 76),
+    "青绿": (0, 162, 232), "Turquoise": (0, 162, 232),
+    "靛蓝色": (63, 72, 204), "Indigo": (63, 72, 204),
+    "紫色": (163, 73, 164), "Purple": (163, 73, 164),
+    "白色": (255, 255, 255), "White": (255, 255, 255),
+    "浅灰": (195, 195, 195), "Light gray": (195, 195, 195),
+    "褐色": (185, 122, 87), "Brown": (185, 122, 87),
+    "玫瑰红": (255, 174, 201), "Rose": (255, 174, 201),
+    "金色": (255, 201, 14), "Gold": (255, 201, 14),
+    "浅黄色": (239, 228, 176), "Light yellow": (239, 228, 176),
+    "酸橙色": (181, 230, 29), "Lime": (181, 230, 29),
+    "淡青绿色": (153, 217, 234), "Light turquoise": (153, 217, 234),
+    "蓝灰色": (112, 146, 190), "Blue-gray": (112, 146, 190),
+    "淡紫色": (200, 191, 231), "Lavender": (200, 191, 231),
+}
+_BUILTIN_SWATCH_NAMES = frozenset(_BUILTIN_SWATCH_RGB.keys())
 
 
 class UnsavedArtwork(RuntimeError):
@@ -284,12 +299,22 @@ class Win11PaintExecutor:
                 cl, ct, cr, cb = self._ctrl.canvas
                 if not (left <= cl <= x0 < x1 <= cr <= right and top <= ct <= y0 < y1 <= cb <= bottom):
                     return None
-                # The window-only capture API is unavailable on older Pillow versions.
+                # Pillow's window= grab returns ClientRect on Win11 maximized windows (excluding DWM
+                # resize borders & titlebar) rather than GetWindowRect; accept either exact match.
                 image = ImageGrab.grab(window=handle)
-                if (image.size != (right-left, bottom-top) or win32gui.GetForegroundWindow() != handle
-                        or win32gui.GetWindowRect(handle) != rect):
+                if win32gui.GetForegroundWindow() != handle or win32gui.GetWindowRect(handle) != rect:
                     return None
-                return image.crop((x0-left, y0-top, x1-left, y1-top))
+                if image.size == (right - left, bottom - top):
+                    ox, oy = left, top
+                else:
+                    c_rect = win32gui.GetClientRect(handle)
+                    cs_x, cs_y = win32gui.ClientToScreen(handle, (0, 0))
+                    if image.size != (c_rect[2] - c_rect[0], c_rect[3] - c_rect[1]):
+                        return None
+                    ox, oy = cs_x, cs_y
+                    if not (ox <= cl <= x0 < x1 <= cr <= ox + image.width and oy <= ct <= y0 < y1 <= cb <= oy + image.height):
+                        return None
+                return image.crop((x0 - ox, y0 - oy, x1 - ox, y1 - oy))
         except Exception:
             return None
 
@@ -367,7 +392,14 @@ class Win11PaintExecutor:
             if self._ctrl.brush_btn is not None:
                 bx, by = self._ctrl.brush_btn
                 self._click(bx, by, dwell=0.025)
-                time.sleep(0.14)
+                import win32gui as _w32g
+                settle_deadline = time.monotonic() + 0.5
+                while time.monotonic() < settle_deadline:
+                    self._check_cancelled()
+                    if _w32g.GetForegroundWindow() == self._paint_handle:
+                        break
+                    time.sleep(0.04)
+                time.sleep(0.12)
                 self._check_cancelled()
                 self._require_focus()
                 self._ctrl = self._find_controls(w, sample_swatches=True)
@@ -386,7 +418,7 @@ class Win11PaintExecutor:
         layers_btn = None
         size_slider = None
         opacity_slider = None
-        raw_swatches: list[tuple[int, int]] = []
+        raw_swatches: list[tuple[str, int, int]] = []
         custom_slots: list[tuple[int, int]] = []
         shapes: dict[str, tuple[int, int]] = {}
 
@@ -420,8 +452,8 @@ class Win11PaintExecutor:
                     size_slider = (r.left, r.top, r.right, r.bottom)
                 elif ct == "SliderControl" and nm in ("不透明度", "Opacity") and r.height() > 80:
                     opacity_slider = (r.left, r.top, r.right, r.bottom)
-                elif ct == "ListItemControl" and nm in _BUILTIN_SWATCH_NAMES and 18 <= r.width() <= 45 and 80 <= r.top <= 145:
-                    raw_swatches.append(((r.left + r.right) // 2, (r.top + r.bottom) // 2))
+                elif ct == "ListItemControl" and nm in _BUILTIN_SWATCH_NAMES and 18 <= r.width() <= 55 and 70 <= r.top <= 170:
+                    raw_swatches.append((nm, (r.left + r.right) // 2, (r.top + r.bottom) // 2))
                 elif ct == "ListItemControl" and nm in ("空", "Empty") and 18 <= r.width() <= 45 and 145 <= r.top <= 190:
                     custom_slots.append(((r.left + r.right) // 2, (r.top + r.bottom) // 2))
                 elif ct == "ListItemControl" and nm in (
@@ -437,22 +469,32 @@ class Win11PaintExecutor:
         if edit_colors is None:
             raise RuntimeError("未检测到画图「编辑颜色」按钮")
 
-        # Sample exact pixel RGB of all 20 built-in color swatches from one fast 5ms toolbar grab
+        # Use canonical Paint swatch RGB directly (immune to floating HUD/caption overlays covering the ribbon),
+        # preferring pixel sample only when it matches the expected swatch within ΔRGB <= 45.
         swatches: list[tuple[tuple[int, int, int], tuple[int, int]]] = []
-        if sample_swatches and raw_swatches:
-            try:
-                xs = [p[0] for p in raw_swatches]
-                ys = [p[1] for p in raw_swatches]
-                x0, y0 = max(0, min(xs) - 4), max(0, min(ys) - 4)
-                x1, y1 = max(xs) + 4, max(ys) + 4
-                with mss.MSS() as sct:
-                    grab = sct.grab({"left": x0, "top": y0, "width": x1 - x0, "height": y1 - y0})
-                    img = Image.frombytes("RGB", grab.size, grab.rgb)
-                    for sx, sy in raw_swatches:
-                        rgb = img.getpixel((sx - x0, sy - y0))
-                        swatches.append(((int(rgb[0]), int(rgb[1]), int(rgb[2])), (sx, sy)))
-            except Exception:
-                pass
+        if raw_swatches:
+            sampled: dict[tuple[int, int], tuple[int, int, int]] = {}
+            if sample_swatches:
+                try:
+                    xs = [p[1] for p in raw_swatches]
+                    ys = [p[2] for p in raw_swatches]
+                    x0, y0 = max(0, min(xs) - 4), max(0, min(ys) - 4)
+                    x1, y1 = max(xs) + 4, max(ys) + 4
+                    with mss.MSS() as sct:
+                        grab = sct.grab({"left": x0, "top": y0, "width": x1 - x0, "height": y1 - y0})
+                        img = Image.frombytes("RGB", grab.size, grab.rgb)
+                        for _nm, sx, sy in raw_swatches:
+                            rgb = img.getpixel((sx - x0, sy - y0))
+                            sampled[(sx, sy)] = (int(rgb[0]), int(rgb[1]), int(rgb[2]))
+                except Exception:
+                    pass
+            for nm, sx, sy in raw_swatches:
+                canon = _BUILTIN_SWATCH_RGB[nm]
+                pix = sampled.get((sx, sy))
+                if pix is not None and math.dist(pix, canon) <= 45.0:
+                    swatches.append((pix, (sx, sy)))
+                else:
+                    swatches.append((canon, (sx, sy)))
 
         custom_slots.sort(key=lambda pt: pt[0])
         return PaintControls(
@@ -575,7 +617,7 @@ class Win11PaintExecutor:
             if d < best_dist:
                 best_dist = d
                 best_pos = pos
-        if best_pos is not None and best_dist <= 16.0:
+        if best_pos is not None and best_dist <= 32.0:
             self._click(best_pos[0], best_pos[1], dwell=0.02)
             time.sleep(0.04)
             return
@@ -604,7 +646,9 @@ class Win11PaintExecutor:
 
         with auto.UIAutomationInitializerInThread():
             hex_ctrl = None
-            deadline = time.monotonic() + 1.5
+            retried_click = False
+            start_t = time.monotonic()
+            deadline = start_t + 3.0
             while time.monotonic() < deadline:
                 time.sleep(0.12)
                 self._check_cancelled()
@@ -616,10 +660,20 @@ class Win11PaintExecutor:
                     fg = auto.ControlFromHandle(dialog_handle)
                     if fg is None or not self._is_paint(fg):
                         continue
+                    # Fast path: Paint may focus HexTextBox directly or host it in a WinUI 3 modal.
+                    get_focused = getattr(auto, "GetFocusedControl", None)
+                    if callable(get_focused):
+                        focused = get_focused()
+                        if focused is not None and getattr(focused, "AutomationId", "") == "HexTextBox":
+                            hex_ctrl = focused
+                            break
                     hc = paint_uia.find(fg, "EditControl", automation_id="HexTextBox")
                     if hc is not None:
                         hex_ctrl = hc
                         break
+                    if not retried_click and (time.monotonic() - start_t) >= 1.0:
+                        retried_click = True
+                        self._click(self._ctrl.edit_colors[0], self._ctrl.edit_colors[1], dwell=0.03)
                 except Exception:
                     continue
 

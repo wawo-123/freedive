@@ -105,10 +105,10 @@ def _match_candidates(base: str) -> tuple[list[str], list[str], list[str]]:
         if said == heard:
             exact.append(target)
             continue
-        if n < 3:
-            continue
         if _fuzzy_key(said) == heard_fuzzy:
             fuzzy_mandarin.append(target)
+            continue
+        if n < 3:
             continue
         if tuple(f for _, f in said) != tuple(f for _, f in heard):
             continue
@@ -191,7 +191,7 @@ def repair_spoken_command(text: str) -> str:
         return text
     m = _OPEN.match(text)
     if not m:
-        return text
+        return correct_shortcut_phrase(text)
     heard = m["name"].strip()
     corrected = correct_app_name(heard)
     if corrected == heard:
@@ -199,3 +199,74 @@ def repair_spoken_command(text: str) -> str:
     # Replace only the name span. Preserve punctuation, the arithmetic body,
     # any dictated payload and the original request wording around it.
     return text[:m.start("name")] + corrected + text[m.end("name"):]
+
+
+@lru_cache(maxsize=1)
+def _shortcut_phrases() -> tuple[str, ...]:
+    try:
+        from ..instant import _ZH_SHORTCUTS
+        return tuple(k for k in _ZH_SHORTCUTS if _CJK_ONLY.match(k) and 3 <= len(k) <= 8)
+    except Exception:
+        return ()
+
+
+def _syllable_close(a: tuple[str, str], b: tuple[str, str]) -> bool:
+    if a == b:
+        return True
+    fa, fb = _fuzzy_syllable(*a), _fuzzy_syllable(*b)
+    if fa == fb:
+        return True
+    if fa[0] == fb[0] and fa[1] and fb[1] and (fa[1].startswith(fb[1]) or fb[1].startswith(fa[1]) or fa[1][0] == fb[1][0]):
+        return True
+    if fa[1] == fb[1] and fa[0] and fb[0]:
+        return True
+    return False
+
+
+def correct_shortcut_phrase(text: str) -> str:
+    """Repair a whole short Chinese shortcut command via fuzzy pinyin against _ZH_SHORTCUTS.
+
+    Conservative: matches only complete utterances of 3-8 CJK chars (ignoring trailing
+    punctuation), skips exact matches and protected words, and fires only on a single
+    unique key-chord winner.
+    """
+    if not isinstance(text, str) or not text:
+        return text
+    stripped = text.strip()
+    m = re.match(r"^(?:请|帮我|给我)?([\u3400-\u9fff]{3,8})([。.!！]?)$", stripped)
+    if not m:
+        return text
+    body, tail = m.group(1), m.group(2)
+    targets = _shortcut_phrases()
+    if not targets or body in targets:
+        return text
+    heard = _syllables(body)
+    if heard is None:
+        return text
+    n = len(heard)
+    heard_fuzzy = _fuzzy_key(heard)
+    exact: list[str] = []
+    fuzzy: list[str] = []
+    near: list[str] = []
+    for target in targets:
+        said = _syllables(target)
+        if said is None or len(said) != n:
+            continue
+        if said == heard:
+            exact.append(target)
+            continue
+        if _fuzzy_key(said) == heard_fuzzy:
+            fuzzy.append(target)
+            continue
+        if n >= 4:
+            diffs = sum(1 for a, b in zip(said, heard) if _fuzzy_syllable(*a) != _fuzzy_syllable(*b))
+            if diffs == 1 and all(_syllable_close(a, b) for a, b in zip(said, heard)):
+                near.append(target)
+    from ..instant import _ZH_SHORTCUTS
+    for bucket in (exact, fuzzy, near):
+        if not bucket:
+            continue
+        if len({_ZH_SHORTCUTS.get(t) for t in bucket}) == 1:
+            return bucket[0] + tail
+        return text
+    return text
