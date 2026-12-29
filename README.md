@@ -94,6 +94,33 @@ Local silent PCM16 verification on Windows 11 before tagging: core scenarios 42/
 | :---: | :---: | :---: | :---: |
 | <img src="docs/drawings/great-wall-sunset.png" width="195" alt="Great Wall at sunset painted live in Windows Paint by Freedive"> | <img src="docs/drawings/rose.png" width="195" alt="Rose painted by Freedive"> | <img src="docs/drawings/bicycle.png" width="195" alt="Vintage bicycle painted by Freedive"> | <img src="docs/drawings/cat.png" width="195" alt="Tabby cat painted by Freedive"> |
 
+### 6. Local Painting Engine & Choosing a Painting Model
+
+The painting pipeline in [`src/freedive/painter/`](src/freedive/painter/) (11 modules, 4,089 lines) is built specifically for this repo — upstream `freefall` does not include it, and it does not simply paste a generated PNG onto the canvas. **The local engine handles execution**: the model never touches mouse coordinates and only returns bounded JSON (`#RRGGBB`, width, and `0..1000` `line` / cubic `curve` / `ellipse` primitives); locally we merge palettes, validate bounds, render previews, and feed them back for atomic `remove / replace / add` edits. Reference mode uses Sobel edges to split images into sketch/wash/shading/detail layers driven over UIA across 8 Windows 11 Paint brushes and native layers, while basic shapes (sun, smiley, checkmark, etc.) render locally in `<1 ms` with zero LLM calls. **Composition, color choices, and how hard the model pushes detail still come from the model you pick.**
+
+Same `Studio` freehand pipeline (`paint_mode="direct"`, `paint_rounds=3`, `paint_review=True`, each model acting as both designer and visual reviewer) across three models:
+
+<p align="center">
+  <img src="docs/drawings/model-compare-final.png" width="780" alt="Side-by-side final comparison of gpt-6.3-astra, gpt-6.1-sol, and gpt-6.1-terra">
+</p>
+
+<p align="center"><sub>Round-1 initial drafts: <a href="docs/drawings/model-compare-init.png">docs/drawings/model-compare-init.png</a></sub></p>
+
+| Prompt | Model | Time | Strokes (init → final) | Colors | Visual review |
+| --- | --- | ---: | :---: | ---: | --- |
+| Cute bunny holding a carrot | `auto/gpt-6.3-astra` | 123.0s | `42 → 81` | 10 | 2 rounds (recovered from 1 `JSONDecodeError`): +47 / ~6 / -3 |
+| Cute bunny holding a carrot | `auto/gpt-6.1-sol` | 42.5s | `46 → 46` | 10 | Approved round 1 (no edits) |
+| Cute bunny holding a carrot | `auto/gpt-6.1-terra` | 27.0s | `28 → 28` | 8 | Approved round 1 (no edits) |
+| Orange tabby cat with red scarf | `auto/gpt-6.3-astra` | 113.9s | `50 → 114` | 9 | 2 rounds: +64 / ~4 / -0 |
+| Orange tabby cat with red scarf | `auto/gpt-6.1-sol` | 85.9s | `46 → 46` | 10 | 2 rounds: fixed 1 tail-root stroke |
+| Orange tabby cat with red scarf | `auto/gpt-6.1-terra` | 123.5s | `46 → 46` | 8 | Approved round 1 (no edits) |
+
+**How to pick a model:**
+- **Best overall split**: Keep the main planner (**Settings → General**) fast and cheap (`deepseek:deepseek-flash`), and point **`paint_provider`** (**Settings → Painting**) specifically at **`gpt-6.3-astra`**. The biggest gap is self-critique — it adds paw pads, leaf veins, and ground shadows to the bunny, and drops 64 extra strokes to fill the tabby's fur, blush, and scarf weave.
+- **Fast, clean line art**: **`gpt-6.1-sol`** finishes in 42–86s with steady proportions and expressions, though it tends to sign off early instead of adding broad color fills.
+- **Skip `gpt-6.1-terra` for dedicated drawing**: Acceptable for quick simple shapes, but on the scarf cat it spent longer than `6.3-astra` (123.5s), left unclosed ears and tangled paws, and still approved its own round-1 draft. It remains fine as a fast desktop planner.
+- **Keep `paint_mode=auto`**: Uses your `/v1/images/generations` model when configured and healthy, and falls back to freehand strokes automatically if the image endpoint fails or returns `502`.
+
 ---
 
 ## Freedive vs. Upstream Freefall
@@ -136,7 +163,7 @@ Local silent PCM16 verification on Windows 11 before tagging: core scenarios 42/
 > | **1. Main Brain (Planner · Vision LLM API)** | **Yes** | **Settings → General** | Sees your screen and plans actions. Recommended: **`DeepSeek V4.1 Flash`** (`deepseek:deepseek-flash`) or **`GPT-6.1 Terra`** with `reasoning_effort=none`. |
 > | **2. Speech-to-Text (STT · Cloud Voice API)** | **Yes (for voice)** | **Settings → Voice** | **Must be configured with a 2nd separate API key when using cloud STT!** Top pick: **Doubao Seed-ASR 2.0** (`DOUBAO_ASR_TOKEN`, ~300–500 ms). Alternatives: Groq / OpenAI / Gemini / SenseVoiceSmall. (NVIDIA GPU users can switch to local Whisper / Qwen3-ASR with no 2nd key.) |
 > | **3. Text-to-Speech (TTS · Voice Reply)** | **No key needed** | **Settings → Voice** | Upgraded in v0.2.1 to **Microsoft Neural Edge TTS** (default `zh-CN-XiaoxiaoNeural`, plus Yunxi/Xiaoyi/Aria/Guy), **free with no API key** and automatic SAPI5 offline fallback. Only OpenAI-compatible cloud TTS requires a key. |
-> | **4. Painting / Image API** | Optional | **Settings → Painting** | Leave blank to reuse the Main Brain; set a separate key/model only for specialist artwork design or reference generation. |
+> | **4. Painting / Image API** | Optional | **Settings → Painting** | Leave blank to reuse the Main Brain; set **`gpt-6.3-astra`** here while keeping `deepseek-flash` as the main planner for the best freehand art (see comparison in section 6 above). |
 >
 > **Easiest recommended combo (2 API keys total)**: `Main Brain = DeepSeek V4.1 Flash key` + `Cloud STT = Doubao Seed-ASR 2.0 key` + `TTS = free Microsoft Neural Voice`.
 

@@ -94,6 +94,33 @@
 | :---: | :---: | :---: | :---: |
 | <img src="docs/drawings/great-wall-sunset.png" width="195" alt="Freedive 在 Windows 画图中实绘的落日余晖下的长城"> | <img src="docs/drawings/rose.png" width="195" alt="Freedive 绘制的玫瑰花"> | <img src="docs/drawings/bicycle.png" width="195" alt="Freedive 绘制的复古公路自行车"> | <img src="docs/drawings/cat.png" width="195" alt="Freedive 绘制的橘色虎斑猫"> |
 
+### 6. 本地画图引擎是怎么工作的，绘画模型怎么选
+
+这套画图功能不是上游 `freefall` 自带的，也不是把 AI 生的图直接粘进画板——它在 [`src/freedive/painter/`](src/freedive/painter/) 里单独写了 11 个模块（4,089 行代码）。分工很直白：**本地引擎负责“怎么稳稳画出来”**（模型只吐 `#RRGGBB` + 线宽 + 归一化折线/贝塞尔曲线/椭圆的 JSON，不碰鼠标坐标；本地合并色板、做几何校验、渲染预览再喂回模型按 `remove / replace / add` 增量改画；参考图模式用 Sobel 边缘拆成线稿/铺色/阴影/高光四层，走 UIA 调 Win11 画图 8 种画笔和原生图层；太阳、笑脸、对勾这类简单图形直接 `<1ms` 本地算完不调模型），而**构图、配色和愿不愿意细化取决于你配的模型**。
+
+下面是用同一套 `Studio` 自由运笔管线（`paint_mode="direct"`、`paint_rounds=3`、`paint_review=True`，各自兼任设计与看图复核）实测的三款模型同题对比：
+
+<p align="center">
+  <img src="docs/drawings/model-compare-final.png" width="780" alt="gpt-6.3-astra、gpt-6.1-sol、gpt-6.1-terra 自由运笔同题终稿对比">
+</p>
+
+<p align="center"><sub>查看第 1 轮初稿对比：<a href="docs/drawings/model-compare-init.png">docs/drawings/model-compare-init.png</a></sub></p>
+
+| 题目 | 模型 | 耗时 | 笔数（初→终） | 色数 | 复核轮数与改动 |
+| --- | --- | ---: | :---: | ---: | --- |
+| 抱着胡萝卜的小兔子 | `auto/gpt-6.3-astra` | 123.0s | `42 → 81` | 10 | 2 轮（第 1 轮 JSON 校验失败后恢复）：增 47 / 改 6 / 删 3 |
+| 抱着胡萝卜的小兔子 | `auto/gpt-6.1-sol` | 42.5s | `46 → 46` | 10 | 1 轮自评通过，未改 |
+| 抱着胡萝卜的小兔子 | `auto/gpt-6.1-terra` | 27.0s | `28 → 28` | 8 | 1 轮自评通过，未改 |
+| 戴红围巾的橘猫 | `auto/gpt-6.3-astra` | 113.9s | `50 → 114` | 9 | 2 轮：增 64 / 改 4 / 删 0 |
+| 戴红围巾的橘猫 | `auto/gpt-6.1-sol` | 85.9s | `46 → 46` | 10 | 2 轮：微调尾根 1 笔 |
+| 戴红围巾的橘猫 | `auto/gpt-6.1-terra` | 123.5s | `46 → 46` | 8 | 1 轮自评通过，未改 |
+
+**选型建议：**
+- **日常最划算的配法**：主大脑（`设置 → 常规`）继续用又快又便宜的 `deepseek:deepseek-flash`，然后在 `设置 → 绘画` 把 **`paint_provider` 单独挂给 `gpt-6.3-astra`**。它强的不仅是初稿，而是真的能看出哪儿没填满、哪儿露白缝（给兔子补梅花肉垫/叶脉/地面线，给橘猫一次增 64 笔补满橘色毛发和围巾织纹）。
+- **想要快一点的简约线稿**：选 **`gpt-6.1-sol`**，42~86 秒出图且线条稳、神态讨喜，只是比较容易早早定稿，不主动铺大面积颜色。
+- **不建议拿 `gpt-6.1-terra` 当专职画图模型**：简单兔子还能凑合，但橘猫线条拧在一起、耳朵不闭合，耗时还比 `6.3-astra` 长，自己看图复核也直接放行了（不过当日常桌面操控主大脑是没问题的）。
+- **`paint_mode` 默认留 `auto`**：如果配了 `/v1/images/generations` 生图接口就会走参考图拆笔；万一生图接口报错或 502，`auto` 会自动回落到上面的自由运笔模式。
+
 ---
 
 ## 核心升级对比（Freedive vs. 上游 Freefall）
@@ -137,7 +164,7 @@
 > | **1. 主大脑（Planner · 视觉多模态 API）** | **必填** | **设置 → 常规** | 看屏幕、理解意图、操作电脑。推荐 **`DeepSeek V4.1 Flash`**（`deepseek:deepseek-flash`）或 **`GPT-6.1 Terra`**，`思考强度` 建议保持 `none`。 |
 > | **2. 语音识别（STT · 听懂你说话）** | **用语音就必填** | **设置 → 语音** | **使用云端语音时必须单独再配第 2 个 API Key**！首推 **豆包 Seed-ASR 2.0**（`DOUBAO_ASR_TOKEN`，中文最准、300–500 ms）；也支持 Groq / OpenAI / Gemini / SenseVoiceSmall。若你有 NVIDIA 独显，也可改用本地离线 Whisper / Qwen3-ASR（免第 2 个 Key）。 |
 > | **3. 语音播报（TTS · 说给你听）** | **默认免 Key** | **设置 → 语音** | v0.2.1 已默认升级为 **微软神经自然语音（Edge Neural）**（默认 **晓晓** `zh-CN-XiaoxiaoNeural`，可选晓伊/云希/云健/云扬等），**免费、不用填 Key、断网自动回退 SAPI5**。仅当你切到 OpenAI 兼容云端 TTS 时才需要额外 Key。 |
-> | **4. 绘画设计 / 生图模型 API** | 可选 | **设置 → 绘画** | 留空则直接复用主大脑；仅在想用专门视觉模型精修复杂画作或生成写实参考底图时再单独填第 3 个 API。 |
+> | **4. 绘画设计 / 生图模型 API** | 可选 | **设置 → 绘画** | 留空则直接复用主大脑；想让画图出彩建议单独挂 **`gpt-6.3-astra`**（主大脑继续用 `deepseek-flash` 不拖慢日常操作，对比图见上方第 6 节）。 |
 >
 > **最省心推荐配置（共 2 个 API Key）**：`主大脑 = DeepSeek V4.1 Flash Key` + `语音识别 = 豆包 Seed-ASR 2.0 Key` + `语音播报 = 微软神经语音晓晓（免费免 Key）`。
 
