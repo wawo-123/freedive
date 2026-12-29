@@ -16,7 +16,7 @@ from starlette.responses import Response
 from pydantic import BaseModel, Field
 
 from ..config import load_config
-from ..server import Session, socket_path
+from ..server import Session, control_token_path, socket_path
 
 Mode = Literal["dry-run", "background", "drive", "guide"]
 
@@ -75,17 +75,36 @@ class Bridge:
             return None
         return reader, writer, token
 
+    @staticmethod
+    async def _open_unix(path):
+        """(reader, writer, token) for the brain's Unix control socket, or None
+        when no brain is running or the socket/token permissions are unsafe."""
+        try:
+            sock_path = Path(path)
+            token_path = control_token_path(sock_path)
+            if hasattr(os, "getuid"):
+                uid = os.getuid()
+                sock_stat = sock_path.stat()
+                tok_stat = token_path.stat()
+                if sock_stat.st_uid != uid or sock_stat.st_mode & 0o022:
+                    return None
+                if tok_stat.st_uid != uid or tok_stat.st_mode & 0o077:
+                    return None
+            token = token_path.read_text(encoding="utf-8").strip()
+            if len(token) < 32:
+                return None
+            reader, writer = await asyncio.open_unix_connection(str(sock_path), limit=16 << 20)
+        except (OSError, ValueError, PermissionError, TimeoutError):
+            return None
+        return reader, writer, token
+
     async def call(self, op, **args):
         path = socket_path(int(os.getenv("FREEFALL_PORT", "8765")))
         conn = None
         if sys.platform == "win32":
             conn = await self._open_windows(path)
         else:
-            try:
-                reader, writer = await asyncio.open_unix_connection(path, limit=16 << 20)
-                conn = reader, writer, None
-            except (FileNotFoundError, ConnectionRefusedError):
-                pass
+            conn = await self._open_unix(path)
         if conn is not None:
             reader, writer, token = conn
             request = dict(op=op, **args)

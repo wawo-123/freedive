@@ -75,6 +75,52 @@ CONFIRM_COMBOS = [
     {"cmd", "shift", "delete"},
     {"cmd", "option", "delete"},
 ]
+# Control+M (ASCII CR) acts as Return/Enter across terminals, TUIs and shells.
+ALWAYS_CONFIRM_SUBMIT_COMBOS = [{"control", "m"}]
+# In a focused terminal, Control+J (ASCII LF) and any Return/Enter variant submit the command line.
+TERMINAL_SUBMIT_COMBOS = [{"control", "m"}, {"control", "j"}]
+_TERMINAL_LINE = re.compile(
+    r"^(?:Frontmost app|Frontmost bundle|Active window|Focused control)\b[^:\r\n]*:\s*(.+)$",
+    re.I | re.M,
+)
+_TERMINAL_APP = re.compile(
+    r"(?:\b(?:terminal|iterm2?|warp|ghostty|wezterm|alacritty|kitty|konsole|xterm|tmux|"
+    r"mintty|conhost|powershell|pwsh|windowsterminal|wt\.exe|cmd\.exe|command\s+prompt|"
+    r"git\s+bash|wsl|bash|zsh|fish|shell)\b|终端|com\.apple\.terminal|com\.googlecode\.iterm2)",
+    re.I,
+)
+
+
+def normalize_press_keys(keys: list[str] | set[str] | frozenset[str]) -> set[str]:
+    """Collapse right-side modifiers (e.g. rightcontrol -> control)."""
+    return {
+        k.removeprefix("right") if k.startswith("right") and k != "right" else k
+        for k in keys
+    }
+
+
+def is_terminal_context(context: str) -> bool:
+    """True when structured focus metadata identifies a terminal window/control."""
+    if not context:
+        return False
+    return any(_TERMINAL_APP.search(m.group(1)) for m in _TERMINAL_LINE.finditer(context))
+
+
+def presses_return(
+    cmd: Command,
+    *,
+    held: set[str] | frozenset[str] = frozenset(),
+    terminal: bool = False,
+) -> bool:
+    """True when a press command acts as a Return/submit keystroke."""
+    if cmd.verb != "press":
+        return False
+    keys = normalize_press_keys(set(cmd.args["keys"]) | set(held))
+    if any(combo <= keys for combo in ALWAYS_CONFIRM_SUBMIT_COMBOS):
+        return True
+    if terminal and ("return" in keys or any(combo <= keys for combo in TERMINAL_SUBMIT_COMBOS)):
+        return True
+    return False
 SAFE_KEYS = {"up", "down", "left", "right", "tab", "escape", "pageup", "pagedown", "home", "end", "space"}
 # Navigation / clipboard / view combos that cannot send, delete or buy anything.
 SAFE_COMBOS = [
@@ -136,7 +182,7 @@ class SafetyGate:
         self.confirmations = confirmations
         self.held: set[str] = set()
 
-    def rule_check(self, cmd: Command) -> Verdict | None:
+    def rule_check(self, cmd: Command, context: str = "") -> Verdict | None:
         if cmd.verb in TEXT_VERBS:
             text = cmd.args["text"]
             # The Windows check reads the raw text: normalize_for_deny drops
@@ -148,12 +194,15 @@ class SafetyGate:
                 # Typing this presses Return mid-text in whatever app has focus.
                 return Verdict("confirm", "multiline text presses Return")
         if cmd.verb == "press":
-            keys = {k.removeprefix("right") if k.startswith("right") and k != "right" else k
-                    for k in cmd.args["keys"]}
+            keys = normalize_press_keys(cmd.args["keys"])
             if sys.platform == "win32" and any(c <= keys for c in WINDOWS_CONFIRM_COMBOS):
                 return Verdict("confirm", f"deletes: {'+'.join(cmd.args['keys'])}")
             if any(c <= keys for c in CONFIRM_COMBOS):
                 return Verdict("confirm", f"deletes: {'+'.join(cmd.args['keys'])}")
+            terminal = is_terminal_context(context)
+            if presses_return(cmd, terminal=terminal):
+                label = "terminal command" if terminal else "input (Return equivalent)"
+                return Verdict("confirm", f"submits {label}: {'+'.join(cmd.args['keys'])}")
         return None
 
     def needs_risk_check(self, cmd: Command) -> bool:
@@ -207,7 +256,7 @@ class SafetyGate:
     async def assess(self, cmd: Command, frame: Frame | None = None, context: str = "") -> Verdict:
         """Rules + risk score, no user interaction. Safe to run concurrently for
         several streamed commands so risk latency overlaps model writing."""
-        v = self.rule_check(cmd)
+        v = self.rule_check(cmd, context)
         if v is not None and v.action == "deny":
             return v
         if v is None and self.needs_risk_check(cmd):
@@ -219,9 +268,9 @@ class SafetyGate:
         return v or Verdict("allow")
 
     async def check(self, cmd: Command, frame: Frame | None = None, context: str = "") -> Verdict:
-        return await self.finalize(cmd, await self.assess(cmd, frame, context))
+        return await self.finalize(cmd, await self.assess(cmd, frame, context), context)
 
-    def ordered_verdict(self, cmd: Command, v: Verdict) -> Verdict:
+    def ordered_verdict(self, cmd: Command, v: Verdict, context: str = "") -> Verdict:
         # Assessments run concurrently; this runs in command order. Held keys
         # and buttons no longer need a confirmation (they are not
         # irreversible, and Esc twice releases them). With confirmations off,
@@ -229,17 +278,21 @@ class SafetyGate:
         # Concurrent assessment may have run before an earlier hold/release.
         if self.held and cmd.verb == "press" and v.action == "allow" and self.confirmations:
             combined = set(cmd.args["keys"]) | self.held
-            keys = {k.removeprefix("right") if k != "right" else k for k in combined}
+            keys = normalize_press_keys(combined)
             combos = CONFIRM_COMBOS + (WINDOWS_CONFIRM_COMBOS if sys.platform == "win32" else [])
             if any(combo <= keys for combo in combos):
                 return Verdict("confirm", f"deletes: {'+'.join(sorted(combined))}")
+            terminal = is_terminal_context(context)
+            if presses_return(cmd, held=self.held, terminal=terminal):
+                label = "terminal command" if terminal else "input (Return equivalent)"
+                return Verdict("confirm", f"submits {label}: {'+'.join(sorted(combined))}")
         if v.action == "confirm" and not self.confirmations:
             return Verdict("allow", v.reason + " (confirmations off)", v.risk, v.decision_ms, v.backend)
         return v
 
-    async def finalize(self, cmd: Command, v: Verdict) -> Verdict:
+    async def finalize(self, cmd: Command, v: Verdict, context: str = "") -> Verdict:
         """Ask the user for confirmation in command order."""
-        v = self.ordered_verdict(cmd, v)
+        v = self.ordered_verdict(cmd, v, context)
         if v.action == "confirm" and self.live:
             ok = False
             if self.confirm is not None:

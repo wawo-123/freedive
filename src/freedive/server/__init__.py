@@ -1,17 +1,20 @@
 """WebSocket sessions and an owner-only local control channel.
 
-POSIX uses a unix socket in ~/.freefall (0700). Windows has no asyncio unix
-server, so there the control channel is a loopback TCP port; its port and a
-random per-run token go to ~/.freefall/control-<port>.json, protected by the
-user profile's ACLs, and every request must carry that token.
+POSIX uses a 0600 unix socket in ~/.freefall (0700) plus a random per-run
+token in control-<port>.token (0600) and peer-UID verification. Windows has no
+asyncio unix server, so there the control channel is a loopback TCP port; its
+port and random per-run token go to ~/.freefall/control-<port>.json, protected
+by the user profile's ACLs, and every request must carry that token.
 """
 
 import asyncio
+import ctypes
 import hmac
 import json
 import logging
 import os
 import secrets
+import socket
 import struct
 import sys
 import tempfile
@@ -40,6 +43,34 @@ def socket_path(port):
     if info.st_uid != os.getuid() or info.st_mode & 0o077:
         raise PermissionError("~/.freefall must be private (0700)")
     return directory / f"control-{port}.sock"
+
+
+def control_token_path(path):
+    return Path(path).with_suffix(".token")
+
+
+def _check_peer_uid(writer) -> bool:
+    """Verify the Unix-socket peer runs as the current UID (fail closed)."""
+    sock = writer.get_extra_info("socket")
+    if sock is None or not hasattr(os, "getuid"):
+        return False
+    expected = os.getuid()
+    try:
+        if sys.platform.startswith("linux") and hasattr(socket, "SO_PEERCRED"):
+            cred = sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
+            _pid, uid, _gid = struct.unpack("3i", cred)
+            return uid == expected
+        libc = ctypes.CDLL(None, use_errno=True)
+        getpeereid = getattr(libc, "getpeereid", None)
+        if getpeereid is None:
+            return False
+        euid = ctypes.c_uint32()
+        egid = ctypes.c_uint32()
+        if getpeereid(sock.fileno(), ctypes.byref(euid), ctypes.byref(egid)) != 0:
+            return False
+        return euid.value == expected
+    except (OSError, ValueError, struct.error, AttributeError):
+        return False
 
 
 class Hub:
@@ -92,13 +123,18 @@ class Hub:
             self.sessions.discard(s)
             await s.close()
 
-    async def control(self, reader, writer, *, token=None):
+    async def control(self, reader, writer, *, token=None, require_peer_uid=False):
         try:
+            if require_peer_uid and not _check_peer_uid(writer):
+                raise ValueError("unauthorized")
             req = json.loads(await asyncio.wait_for(reader.readline(), 5))
-            if token is not None:  # Windows loopback port: anyone local can connect
-                presented = req.pop("token", None) if isinstance(req, dict) else None
-                if not isinstance(presented, str) or not hmac.compare_digest(presented, token):
-                    raise ValueError("unauthorized")
+            if not isinstance(req, dict):
+                raise ValueError("unauthorized")
+            presented = req.pop("token", None)
+            if not isinstance(token, str) or not token or not isinstance(presented, str) or not hmac.compare_digest(presented, token):
+                raise ValueError("unauthorized")
+            if not isinstance(req.get("op"), str):
+                raise ValueError("invalid control request")
             if not self.sessions:
                 result = {"offline": True}
             elif len(self.sessions) > 1:
@@ -155,6 +191,57 @@ async def _start_windows_control(hub, path):
     return _WindowsControl(server, path)
 
 
+class _UnixControl:
+    """POSIX Unix-socket control server plus its 0600 token file, removed on exit."""
+
+    def __init__(self, server, path, token_path):
+        self.server = server
+        self.path = path
+        self.token_path = token_path
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        self.token_path.unlink(missing_ok=True)
+        self.path.unlink(missing_ok=True)
+        self.server.close()
+        await self.server.wait_closed()
+        return False
+
+
+async def _start_unix_control(hub, path):
+    path = Path(path)
+    info = path.parent.stat()
+    if info.st_uid != os.getuid() or info.st_mode & 0o077:
+        raise PermissionError("control socket directory must be private (0700)")
+    token = secrets.token_hex(32)
+    token_path = control_token_path(path)
+    server = await asyncio.start_unix_server(
+        lambda r, w: hub.control(r, w, token=token, require_peer_uid=True),
+        str(path),
+        limit=256 << 10,
+    )
+    tmp = None
+    try:
+        os.chmod(path, 0o600)
+        fd, name = tempfile.mkstemp(dir=str(token_path.parent), prefix=token_path.name + ".", suffix=".tmp")
+        tmp = Path(name)
+        os.chmod(tmp, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(token)
+        os.replace(tmp, token_path)
+    except BaseException:
+        if tmp is not None:
+            tmp.unlink(missing_ok=True)
+        token_path.unlink(missing_ok=True)
+        path.unlink(missing_ok=True)
+        server.close()
+        await server.wait_closed()
+        raise
+    return _UnixControl(server, path, token_path)
+
+
 class _ProbeFilter(logging.Filter):
     """Drop websockets' "opening handshake failed" traceback when the peer was
     only checking the port: the macOS app connects and closes to see whether a
@@ -200,7 +287,7 @@ async def serve(host, port, cfg):
             if sys.platform == "win32":
                 control = await _start_windows_control(hub, path)
             else:
-                control = await asyncio.start_unix_server(hub.control, path)
+                control = await _start_unix_control(hub, path)
             async with control:
                 await asyncio.Future()
     finally:

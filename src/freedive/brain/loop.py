@@ -631,10 +631,10 @@ class Brain:
         elif cmd.verb == "done":
             self._done_summary = cmd.args["text"] or "done"
 
+        context = self._safety_context()
         if assessment is None:
-            context = f"Task: {self.task}\nRecent: {'; '.join(self.confirmed[-4:])}"
             assessment = asyncio.ensure_future(self.gate.assess(cmd, frame, context))
-        verdict: Verdict = await self.gate.finalize(cmd, await assessment)
+        verdict: Verdict = await self.gate.finalize(cmd, await assessment, context)
         timing.extra["verdict"] = verdict.action
         if verdict.risk is not None:
             timing.extra["risk"] = round(verdict.risk, 3)
@@ -1455,7 +1455,7 @@ class Brain:
                     line_done_t=now,
                 )
                 self.print(f"cmd {turn}.{n_cmds}  {p.raw}")
-                context = f"Task: {self.task}\nRecent: {'; '.join(self.confirmed[-4:])}"
+                context = self._safety_context()
                 assessment = asyncio.create_task(self.gate.assess(p, frame, context))
                 assessments.append(assessment)
                 queue.put_nowait((p, t, assessment))
@@ -1668,6 +1668,9 @@ class Brain:
     def frontmost_app(self) -> str | None:
         """The frontmost app's name, when the client reports it (None: unknown)."""
         return None
+
+    def _safety_context(self) -> str:
+        return f"Task: {getattr(self, 'task', '')}\nRecent: {'; '.join(self.confirmed[-4:])}"
 
     def active_window_title(self) -> str:
         """The latest active window title reported by the client, when available."""

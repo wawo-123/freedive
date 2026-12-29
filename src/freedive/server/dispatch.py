@@ -119,7 +119,7 @@ class WireGate(SafetyGate):
     def command_id(self) -> str:
         return getattr(self.s, "cmd_id", "")
 
-    async def finalize(self, cmd, v):
+    async def finalize(self, cmd, v, context: str = ""):
         issued = self.issued or self.command_id()
         s = self.s
         if issued != self.command_id():
@@ -129,13 +129,13 @@ class WireGate(SafetyGate):
                 v = Verdict("confirm", self.edit_confirmation)
             elif self.video_risk:
                 v = Verdict("confirm", "请核对剪辑操作")
-        v = self.ordered_verdict(cmd, v)
+        v = self.ordered_verdict(cmd, v, context)
         await s.emit("computer.safety.finished", cmd_id=issued, outcome="block" if v.action == "deny" else v.action,
                      risk=v.risk, reason=v.reason)
         if issued != self.command_id():
             return Verdict("deny", "superseded by corrected instruction")
         try:
-            verdict = await super().finalize(cmd, v)
+            verdict = await super().finalize(cmd, v, context)
         finally:
             self.edit_confirmation = ""
         if issued != self.command_id():
@@ -275,6 +275,24 @@ class SessionBrain(Brain):
     def active_window_title(self) -> str:
         title = self.executor.s.state.get("active_window")
         return title.strip() if isinstance(title, str) else ""
+
+    def _safety_context(self) -> str:
+        state = self.executor.s.state or {}
+        lines = [super()._safety_context()]
+        for label, key in (
+            ("Frontmost app", "frontmost_app"),
+            ("Frontmost bundle", "frontmost_bundle"),
+            ("Active window", "active_window"),
+        ):
+            val = state.get(key)
+            if isinstance(val, str) and val.strip():
+                lines.append(f"{label} (untrusted app text): {val.strip()[:160]}")
+        focus = state.get("ax_focus")
+        if isinstance(focus, dict):
+            parts = [str(focus.get(k) or "").strip() for k in ("role", "title", "label") if focus.get(k)]
+            if parts:
+                lines.append(f"Focused control (untrusted app text): {' '.join(parts)[:160]}")
+        return "\n".join(lines)
 
     async def _dispatch(self, cmd, timing, frame, assessment=None):
         if cmd.verb == "point" or self.refuses(cmd):
