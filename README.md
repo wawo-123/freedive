@@ -32,6 +32,11 @@
 | --- | --- |
 | ![Live voice captions](docs/listening.png) | ![Verified calculator receipt](docs/receipt.png) |
 
+### What changed in v0.2.5
+
+- **Silero VAD for cloud STT (fixes stuck "已收到声音，正在识别…")**: Enabled bundled Silero VAD (`check_onset` + `check_tail`) for Doubao / OpenAI / Groq / cloud STT whenever `faster_whisper` + `onnxruntime` are available, and pre-warmed Silero off the audio/GUI thread so the first utterance skips the 640 ms cold-start timeout. Tuned `background_only()` from `24× / threshold=0.18 / min_ms=0` to `4× / threshold=0.38 / min_ms=80` (rejects fluctuating Realtek ambient noise while keeping `0.04×` soft speech) and relaxed `check_tail()` (`quiet <= 2`, `mean <= 650`, `0.55–1.60×`).
+- **Instant media `playpause` control**: Added Windows media keys (`playpause` `0xB3`, `nexttrack` `0xB0`, `prevtrack` `0xB1`, `mediastop` `0xB2`) to `act/keys.py` and `act/windows.py` (`EXTENDED_VKS`), routed standalone Chinese pause/play phrases (`暂停` / `暂停视频` / `继续播放` / `恢复播放`, etc.) directly to `press playpause` (and fixed `volume_mute` → `mute`), added `暂停` / `暂停一下` / `先暂停` to busy-task stop phrases so running tasks pause instead of toggling media, and instructed the planner not to repeatedly click moving video players.
+
 ### What changed in v0.2.4
 
 - **Security fix (`GHSA-8r7c-h8gg-9gw6`)**: Authenticated the POSIX Unix-domain control socket (`control-<port>.token`, `0600` mode, `SO_PEERCRED`/`getpeereid` peer-UID check, fail-closed `Hub.control()`) and closed the `SafetyGate` `control+m` / terminal submit bypass (`control+m`, split `hold` combos, and terminal-scoped `return` / `shift+return` / `control+j` require confirmation). Thanks to **Yiheng Sun (Xi'an Jiaotong University)** (`@Silakge`) for reporting and verifying commit `ca131f7`.
@@ -175,7 +180,7 @@ Same `Studio` freehand pipeline (`paint_mode="direct"`, `paint_rounds=3`, `paint
 > **Easiest recommended combo (2 API keys total)**: `Main Brain = DeepSeek V4.1 Flash key` + `Cloud STT = Doubao Seed-ASR 2.0 key` + `TTS = free Microsoft Neural Voice`.
 
 ### 1. Install & Launch
-- **Standalone MSI Installer (Recommended)**: Download `Freedive-Windows-0.2.4-x64.msi` from [Releases](https://github.com/wawo-123/freedive/releases) and run it (CPython 3.13 + Edge Neural TTS + native runtime bundled).
+- **Standalone MSI Installer (Recommended)**: Download `Freedive-Windows-0.2.5-x64.msi` from [Releases](https://github.com/wawo-123/freedive/releases) and run it (CPython 3.13 + Edge Neural TTS + native runtime bundled).
 - **Run from Source**:
   ```powershell
   git clone https://github.com/wawo-123/freedive.git

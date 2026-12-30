@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from collections import deque
 from dataclasses import dataclass
+from functools import lru_cache
+import importlib.util
 import math
 import re
 
@@ -142,6 +144,25 @@ class Caption:
     hint: str = ''
 
 
+@lru_cache(maxsize=1)
+def silero_vad_available() -> bool:
+    """Return True when faster-whisper's bundled Silero VAD ONNX runtime is importable."""
+    return (
+        importlib.util.find_spec("faster_whisper") is not None
+        and importlib.util.find_spec("onnxruntime") is not None
+    )
+
+
+def warm_vad() -> None:
+    """Preload Silero VAD off the audio/GUI thread so first onset never hits the 640 ms timeout."""
+    if not silero_vad_available():
+        return
+    try:
+        background_only(bytes(FRAME_BYTES * 8))
+    except Exception:
+        pass
+
+
 def background_only(pcm):
     """Check an onset or a steady tail off the audio thread, boosting faint speech."""
     from faster_whisper.vad import get_speech_timestamps
@@ -149,8 +170,8 @@ def background_only(pcm):
     x = np.frombuffer(pcm, dtype="<i2").astype(np.float32)
     # 24 kHz to 16 kHz. Test the complete window, including very short syllables.
     audio = np.interp(np.arange(0, x.size, 1.5), np.arange(x.size), x).astype(np.float32)
-    audio *= min(24.0 / 32768, 0.72 / max(1, float(np.max(np.abs(audio)))))
-    return not get_speech_timestamps(audio, threshold=0.18, min_speech_duration_ms=0)
+    audio *= min(4.0 / 32768, 0.72 / max(1, float(np.max(np.abs(audio)))))
+    return not get_speech_timestamps(audio, threshold=0.38, min_speech_duration_ms=80)
 
 
 class SpeechGate:
@@ -192,15 +213,15 @@ class SpeechGate:
             except Exception:
                 return  # A missing VAD must not shorten an utterance.
             if (background and len(self.chunks) - frame <= 3 and
-                    min(levels) >= mean * 0.65 and max(levels) <= mean * 1.35):
+                    min(levels) >= mean * 0.55 and max(levels) <= mean * 1.60):
                 self.noise = mean
                 levels.clear()
                 return
-        if len(levels) < levels.maxlen or len(self.chunks) % 5 or self.quiet:
+        if len(levels) < levels.maxlen or len(self.chunks) % 5 or self.quiet > 2:
             return
         mean = sum(levels) / len(levels)
-        if (mean < max(45, self.noise * 1.45) or mean > 450 or
-                min(levels) < mean * 0.65 or max(levels) > mean * 1.35):
+        if (mean < max(45, self.noise * 1.45) or mean > 650 or
+                min(levels) < mean * 0.55 or max(levels) > mean * 1.60):
             return
         self._tail_check = (len(self.chunks), mean, submit(b"".join(self.chunks[-len(levels):])))
 

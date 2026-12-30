@@ -32,6 +32,11 @@
 | --- | --- |
 | ![实时语音字幕与音量反馈](docs/listening.png) | ![核对后的计算器执行回执](docs/receipt.png) |
 
+### v0.2.5 更新内容
+
+- **云端 STT 开启 Silero VAD（修复卡在「已收到声音，正在识别…」）**：内置 `faster_whisper` + `onnxruntime` 可用时，豆包/OpenAI/Groq 等云端 STT 也统一启用 Silero `check_onset` 与 `check_tail` 并在启动/开启实时语音时异步预热（冷启动 `2072 ms` → 热态 `1.1 ms`）；将 `background_only()` 从 `24× / 0.18 / 0 ms` 收紧为 `4× / 0.38 / 80 ms`（过滤 Realtek 麦克风底噪波动，仍保留 `0.04×` 轻声触发），并放宽 `check_tail()` 适配波动底噪（`quiet <= 2`、`mean <= 650`、`0.55–1.60×`）。
+- **视频/音乐暂停播放本地直达（修复对着 B 站喊暂停连点画面）**：在 `act/keys.py`、`act/windows.py` 补齐 `playpause (0xB3)` / `nexttrack` / `prevtrack` / `mediastop` 及 `EXTENDED_VKS`；`instant.py` 将独立「暂停 / 暂停视频 / 继续播放 / 恢复播放」等口令直接映射 `press playpause`（顺手修复 `volume_mute` → `mute`）；`client.py` 在任务执行中将「暂停 / 暂停一下 / 先暂停」归入停止词，避免误抢占切换媒体；`prompt.py` 约束模型暂停视频只发一次 `press playpause`。
+
 ### v0.2.4 更新内容
 
 - **安全修复（`GHSA-8r7c-h8gg-9gw6`）**：为 POSIX Unix 控制套接字补上每轮随机 token 鉴权（`control-<port>.token`、`0600` 权限、`SO_PEERCRED`/`getpeereid` 同 UID 校验、`Hub.control()` fail-closed）；补全 `SafetyGate` 对 `control+m`、拆分 `hold` 组合键及终端窗口内 `return` / `shift+return` / `control+j` 的确认拦截。感谢 **Yiheng Sun (Xi'an Jiaotong University)**（`@Silakge`）报告并复测验证 `ca131f7`。
@@ -176,7 +181,7 @@
 > **最省心推荐配置（共 2 个 API Key）**：`主大脑 = DeepSeek V4.1 Flash Key` + `语音识别 = 豆包 Seed-ASR 2.0 Key` + `语音播报 = 微软神经语音晓晓（免费免 Key）`。
 
 ### 第 1 步：安装与启动
-- **独立安装包（推荐）**：前往 [Releases](https://github.com/wawo-123/freedive/releases) 下载 `Freedive-Windows-0.2.4-x64.msi` 并双击安装（内置独立 Python 3.13 运行时、Edge Neural TTS、UIA 与回声消除组件，无需预装开发环境）。
+- **独立安装包（推荐）**：前往 [Releases](https://github.com/wawo-123/freedive/releases) 下载 `Freedive-Windows-0.2.5-x64.msi` 并双击安装（内置独立 Python 3.13 运行时、Edge Neural TTS、UIA 与回声消除组件，无需预装开发环境）。
 - **源码运行**：
   ```powershell
   git clone https://github.com/wawo-123/freedive.git

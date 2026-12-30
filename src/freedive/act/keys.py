@@ -23,6 +23,7 @@ KEY_CODES: dict[str, int] = {
     "f1": 122, "f2": 120, "f3": 99, "f4": 118, "f5": 96, "f6": 97, "f7": 98, "f8": 100,
     "f9": 101, "f10": 109, "f11": 103, "f12": 111,
     "volumeup": 72, "volumedown": 73, "mute": 74,
+    "playpause": 75, "nexttrack": 76, "prevtrack": 77, "mediastop": 78,
     # modifiers
     "cmd": 55, "shift": 56, "option": 58, "control": 59, "fn": 63,
     "rightcmd": 54, "rightshift": 60, "rightoption": 61, "rightcontrol": 62,
@@ -42,6 +43,8 @@ ALIASES: dict[str, str] = {
     "spacebar": "space", "minus": "-", "equal": "=", "equals": "=", "comma": ",",
     "period": ".", "slash": "/", "backslash": "\\", "semicolon": ";", "quote": "'",
     "backtick": "`", "grave": "`", "plus": "+",
+    "play_pause": "playpause", "media_play_pause": "playpause", "mediaplaypause": "playpause",
+    "volume_mute": "mute", "volume_up": "volumeup", "volume_down": "volumedown",
 }
 
 MODIFIER_FLAGS: dict[str, int] = {

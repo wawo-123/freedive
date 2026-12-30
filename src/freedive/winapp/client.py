@@ -47,7 +47,8 @@ from . import vocab as custom_vocab
 from .speech_view import SpeechWindow, visible_target, visual_request
 from .voice_input import (Caption, SpeechGate, RATE, BLOCK, MAX_FRAMES, EARLY_FRAMES, CLEAN_EARLY_FRAMES, FAST_EDIT_FRAMES,
                           quiet_padding, FRAME_BYTES, FIRST_QUIET_FRAME,
-                          END_FRAMES, background_only, energy, is_incomplete_prefix, level, open_stream)
+                          END_FRAMES, background_only, energy, is_incomplete_prefix, level, open_stream,
+                          silero_vad_available, warm_vad)
 from .win_uia import WindowsUIASnapshot
 
 if TYPE_CHECKING:
@@ -684,6 +685,8 @@ class FreefallWindowsClient:
     async def _warm_voice(self):
         if self.settings.stt.startswith("doubao:"):
             from ..providers._http import warm_voice_client
+            if silero_vad_available():
+                await asyncio.to_thread(warm_vad)
             try:
                 started = time.monotonic()
                 await warm_voice_client(self._client_stt_engine().base_url)
@@ -694,6 +697,8 @@ class FreefallWindowsClient:
         if self.settings.local_qwen_asr:
             engine = self._client_stt_engine()
             try:
+                if silero_vad_available():
+                    await asyncio.to_thread(warm_vad)
                 await asyncio.to_thread(engine.preload)
                 device = "GPU" if getattr(engine, "device", "") == "cuda" else "CPU"
                 self.cb.on_log("voice", f"本地语音已就绪 · {engine.name} · {device}")
@@ -1436,7 +1441,7 @@ class FreefallWindowsClient:
                 self._caption("final", "当前没有执行中的任务")
                 self.cb.on_label("Listening")
                 return
-            if self._busy and phrase in ("停", "停下", "先停", "取消", "别点了", "别操作了", "停一下", "停止执行", "先停一下"):
+            if self._busy and phrase in ("停", "停下", "先停", "取消", "别点了", "别操作了", "停一下", "停止执行", "先停一下", "暂停", "暂停一下", "先暂停"):
                 stop = True
             if stop:
                 self._drop_followup()
@@ -1676,7 +1681,13 @@ class FreefallWindowsClient:
             self._voice_error("尚未连接到本地 Brain，请稍后再开启实时语音")
             return False
         self._hf_active = True
-        use_vad = bool(self.settings.local_neural_stt or local_asr_host(self.settings) is not None)
+        use_vad = bool(
+            self.settings.local_neural_stt
+            or local_asr_host(self.settings) is not None
+            or silero_vad_available()
+        )
+        if use_vad and silero_vad_available() and self._loop.is_running():
+            asyncio.run_coroutine_threadsafe(asyncio.to_thread(warm_vad), self._loop)
         self._gate = SpeechGate(check_onset=self._submit_vad if use_vad else None)
         self._hf_overrun = False
 

@@ -674,3 +674,50 @@ def test_local_vad_distinguishes_fan_and_soft_command(speech_sample):
         assert wav.getframerate() == RATE
         audio = np.frombuffer(wav.readframes(wav.getnframes()), '<i2')
     assert 'start' in stream(audio * .08)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows desktop client")
+def test_doubao_hands_free_enables_silero_vad_when_available(monkeypatch):
+    from unittest.mock import Mock
+    from freedive.winapp import client, secrets
+
+    open_mic = Mock()
+    monkeypatch.setattr(client, "open_stream", open_mic)
+    monkeypatch.setattr(client, "silero_vad_available", lambda: True)
+    monkeypatch.setattr(client, "warm_vad", lambda: None)
+    c = client.FreefallWindowsClient(
+        secrets.AppSettings(stt="doubao:volc.seedasr.sauc.duration"), Mock()
+    )
+    c._connected = True
+    try:
+        assert c.set_hands_free(True)
+        assert c._gate.check_onset is not None
+    finally:
+        c.set_hands_free(False)
+        c._loop.close()
+
+
+def test_tail_adapts_on_fluctuating_ambient_noise():
+    from concurrent.futures import Future
+    from freedive.winapp.voice_input import SpeechGate
+
+    gate = SpeechGate()
+    for rms in [20] * 18 + [800] * 12:
+        gate.feed(b"ab", rms)
+
+    def check(_data):
+        f = Future()
+        f.set_result(True)
+        return f
+
+    ended = False
+    # Mimics Realtek ambient RMS 187..330 with occasional dips causing quiet=1..2
+    pattern = [210, 290, 325, 195, 250, 315, 200, 280, 330, 188] * 6
+    for rms in pattern:
+        state = gate.feed(b"ab", rms)
+        if state == "end":
+            ended = True
+            break
+        gate.check_tail(rms, check)
+    assert ended and gate.noise > 220
+

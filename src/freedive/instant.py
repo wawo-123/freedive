@@ -629,7 +629,7 @@ def windows_utility(text: str) -> Intent | None:
     if re.fullmatch(r"(?:把?音量|声音)(?:调小|放小|减小|降低|小一点|低一点|减)|(?:调小|减小|降低)(?:一下)?(?:音量|声音)", phrase):
         return Intent("batch", text="down", lines=('press volume_down',), utility="volume")
     if re.fullmatch(r"(?:开启|打开|切换|取消|关闭)?静音(?:一下)?|(?:电脑|系统)?静音", phrase):
-        return Intent("batch", text="mute", lines=('press volume_mute',), utility="volume")
+        return Intent("batch", text="mute", lines=('press mute',), utility="volume")
     if phrase == "关闭刚才搜索的Everything窗口":
         return Intent("batch", lines=("press alt+f4",), utility="close_previous")
     if phrase.startswith("在Everything中换成"):
@@ -1170,6 +1170,11 @@ def _match_zh(text: str) -> Intent | None:
         notches = max(1, min(MAX_NOTCHES, notches))
         return Intent("scroll", dy=sign * notches * NOTCH_PX)
 
+    if s in (
+        "暂停", "暂停一下", "暂停播放", "暂停视频", "把视频暂停", "先暂停", "先暂停一下",
+        "播放", "继续播放", "恢复播放", "恢复视频", "播放视频", "接着放",
+    ):
+        return Intent("press", keys=("playpause",))
     if s in ("放大", "放大一点"):
         mod = "control" if sys.platform == "win32" else "cmd"
         return Intent("press", keys=(mod, "="))
