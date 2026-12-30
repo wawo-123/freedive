@@ -32,6 +32,13 @@
 | --- | --- |
 | ![实时语音字幕与音量反馈](docs/listening.png) | ![核对后的计算器执行回执](docs/receipt.png) |
 
+### v0.2.4 更新内容
+
+- **安全修复（`GHSA-8r7c-h8gg-9gw6`）**：为 POSIX Unix 控制套接字补上每轮随机 token 鉴权（`control-<port>.token`、`0600` 权限、`SO_PEERCRED`/`getpeereid` 同 UID 校验、`Hub.control()` fail-closed）；补全 `SafetyGate` 对 `control+m`、拆分 `hold` 组合键及终端窗口内 `return` / `shift+return` / `control+j` 的确认拦截。感谢 **Yiheng Sun (Xi'an Jiaotong University)**（`@Silakge`）报告并复测验证 `ca131f7`。
+- **半截 / 含糊语音不再乱执行**：加固 `utterance_guard.py`（复合语气词、`输入58×` 等带尾运算符片段、缺右操作数的算式、截断应用名、未说完的续指令）与 `speech_guard.py` 片尾套话拦截；收紧 `prompt.py` 残缺语音规则，并修复 `Drive` 模式纯问答时误称自己处于引导模式或画幽灵箭头。50 条真实语音截断/噪声/含糊测试 **50/50**（控制组全过，无误操作或编数字）。
+- **计算器、记事本上下文与 Qwen3-ASR VAD**：补全「资本器 / 机算器 / 记算器 / 计算及 / 鸡算器 → 计算器」等纠错、口语续算（「剪去 / 成以 / 除于 / 把…算一下」）和「开计算器」简称；记事本快路径遇到「这个计算结果 / 刚才那个」等指代词时不再原样打字，改由跨任务上下文（最近 5 条计算历史 + `chain_results`）带入真实结果；修复 `client.py` 中 `use_vad` 仅判断 `local_whisper` 导致 `qwen3-asr` 未启用的问题。
+- **文档**：补充本地绘图引擎原理说明与 `gpt-6.3-astra` / `gpt-6.1-sol` / `gpt-6.1-terra` 同题对比图。
+
 ### v0.2.3 最近修了什么
 
 这阵子拿真实语音把日常场景重测了一遍，顺手把几个用起来最烦的问题修了：
@@ -169,7 +176,7 @@
 > **最省心推荐配置（共 2 个 API Key）**：`主大脑 = DeepSeek V4.1 Flash Key` + `语音识别 = 豆包 Seed-ASR 2.0 Key` + `语音播报 = 微软神经语音晓晓（免费免 Key）`。
 
 ### 第 1 步：安装与启动
-- **独立安装包（推荐）**：前往 [Releases](https://github.com/wawo-123/freedive/releases) 下载 `Freedive-Windows-0.2.3-x64.msi` 并双击安装（内置独立 Python 3.13 运行时、Edge Neural TTS、UIA 与回声消除组件，无需预装开发环境）。
+- **独立安装包（推荐）**：前往 [Releases](https://github.com/wawo-123/freedive/releases) 下载 `Freedive-Windows-0.2.4-x64.msi` 并双击安装（内置独立 Python 3.13 运行时、Edge Neural TTS、UIA 与回声消除组件，无需预装开发环境）。
 - **源码运行**：
   ```powershell
   git clone https://github.com/wawo-123/freedive.git

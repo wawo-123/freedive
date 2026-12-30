@@ -316,6 +316,14 @@ _ZH_NOTEPAD_WRITE = re.compile(
     r"(?:新建(?:一个)?(?:文档|文件|标签页?|空白页?)?(?:并|来|去)?)?"
     r"(?:记一下|记录一下|记+一下|记录|写一下|写下|输入|写|记)[，,、\s]*(?:呃|额|嗯|啊)?[，,、\s]*(.*)$"
 )
+# Skip literal Notepad fast-paths when the dictated body refers back to a prior result or screen item.
+_DEICTIC_NOTE_BODY = re.compile(
+    r"^(?:呃|额|嗯|啊)?[，,、\s]*(?:刚才|刚刚|之前|上面|前面|上一步|上一轮|上个|这个|那个|它|该|当前|里面|那里|这边|那儿)"
+    r".{0,18}(?:结果|数字|数值|得数|答案|计算器|计算|算出来|算的|输出|内容|文字|东西|信息|数据|显示|页面|截图|画面|报错|错误|代码|链接|网址|标题|摘要|总结|地址|电话|邮箱)"
+    r"|^(?:这个|那个|它|刚才的?|刚刚的?|上面的?|前面的?|计算器的?|当前的?)(?:计算)?(?:结果|数字|数值|得数|答案|内容|东西|信息|文字|那个|这个)?$"
+    r"|^(?:它|这个|那个|计算结果)$"
+    r"|(?:计算器|算出来|屏幕|页面|浏览器)(?:里|上|中)?(?:那个|这个|的)?(?:计算)?(?:结果|数字|数值|得数|答案|内容|文字|报错)"
+)
 
 
 _ZH_NUM_DIGITS = {"零": 0, "〇": 0, "一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
@@ -547,9 +555,9 @@ def calculator_followup(text: str) -> tuple[str, str] | None:
     # Incremental: "再减去个90" / "再乘以六" / "再把它乘以个100" / "把这个值加到500" / "再接上一个加8"
     m = re.fullmatch(
         r"(?:再|接着|继续|然后(?:再)?|顺便(?:再)?)?"
-        r"(?:接上(?:一?个)?|(?:把|将|给|拿|用|让)?(?:它|这个|那个|该|当前|上一个|刚才(?:那个|的)?|上面(?:那个|的)?)(?:值|结果|数|数字|得数|答案)?)?"
+        r"(?:接上(?:一?个)?|(?:把|将|给|拿|用|让)?(?:它|这个|那个|该|当前|上一个|刚才(?:那个|的)?|上面(?:那个|的)?)(?:值|结果|结构|数|数字|说|得数|答案)?)?"
         r"(?:再|接着|继续)?"
-        r"(减去|减掉|减|加上|加到|加|乘以|乘上|乘|除以|除)"
+        r"(减去|减掉|剪去|剪掉|减|剪|加上|加到|加|乘以|乘上|乘|成以|城以|除以|除于|除)"
         r"(?:一?个|一下|上)?\s*([0-9零〇一二两三四五六七八九十百千万亿]+(?:[点.][0-9零〇一二两三四五六七八九]+)?)",
         phrase,
     )
@@ -557,7 +565,7 @@ def calculator_followup(text: str) -> tuple[str, str] | None:
         op_word, raw_num = m.group(1), m.group(2)
         num = _replace_zh_numbers(raw_num)
         if re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", num):
-            op = "-" if op_word.startswith("减") else "+" if op_word.startswith("加") else "*" if op_word.startswith("乘") else "/"
+            op = "-" if op_word[0] in ("减", "剪") else "+" if op_word.startswith("加") else "*" if op_word[0] in ("乘", "成", "城") else "/"
             return ("op", f"{op}{num}")
     # English incremental: "multiply it by 100" / "divide by 2" / "plus 50" / "times 100"
     m_en = re.fullmatch(
@@ -580,6 +588,14 @@ def calculator_followup(text: str) -> tuple[str, str] | None:
     )
     if m2:
         expr = _normalize_math_expr(m2.group(1))
+        if expr and _safe_eval_math(expr) is not None:
+            return ("expr", expr)
+    m_ba = re.fullmatch(
+        r"(?:把|将)\s*(.+?)\s*(?:给)?(?:计算一下|计算|算一下|算一算|算下|算|求一下|求)",
+        phrase,
+    )
+    if m_ba:
+        expr = _normalize_math_expr(m_ba.group(1))
         if expr and _safe_eval_math(expr) is not None:
             return ("expr", expr)
     bare_expr = _normalize_math_expr(phrase)
@@ -914,13 +930,19 @@ def _match_zh(text: str) -> Intent | None:
 
     s = _ZH_POLITE.sub("", text.strip()).strip()
     s = re.sub(r"[，,、\s]*(?:谢谢你?|感谢|麻烦了|拜托了)(?=[。.!！]?$)", "", s).strip()
-    s = repair_app_prefix(re.sub(r"^开一下", "打开", s))
+    s = repair_app_prefix(
+        re.sub(
+            r"^开(?:一下)?(?=计算器|记事本|画图|画板|浏览器|设置|资源管理器|终端|任务管理器)",
+            "打开",
+            s,
+        )
+    )
     s = repair_spoken_command(s)
     # Match the command first. Never apply app-name corrections to dictated text.
     m = _ZH_NOTEPAD_WRITE.match(s)
     if m:
         body = m[1].lstrip("，,、。:： ").rstrip("。！？.!?").strip()
-        if not body or len(body) > MAX_TYPE_CHARS:
+        if not body or len(body) > MAX_TYPE_CHARS or _DEICTIC_NOTE_BODY.search(body):
             return None
         return Intent("batch", text=body, lines=(
             'open "记事本"', "wait 220", "press control+n", "wait 280",
@@ -928,6 +950,8 @@ def _match_zh(text: str) -> Intent | None:
         ))
     if _ZH_TYPE.match(s):
         edit = focused_edit(s)
+        if edit and edit.text and re.fullmatch(r"[0-9.]+\s*[+\-*/×÷加减乘除]", edit.text.strip()):
+            return None
         return Intent("type", text=edit.text) if edit and edit.text else None
     if s.endswith(("?", "？", "吗", "吗。")):
         return None
@@ -1060,7 +1084,7 @@ def _match_zh(text: str) -> Intent | None:
     )
     if _m_note_add and not has_art_prefix and not prefix and foreground_app_family() == "notepad":
         note_text = _m_note_add.group(1).strip()
-        if note_text and len(note_text) <= MAX_TYPE_CHARS:
+        if note_text and len(note_text) <= MAX_TYPE_CHARS and not _DEICTIC_NOTE_BODY.search(note_text):
             return Intent(
                 "batch",
                 text=note_text,

@@ -47,7 +47,7 @@ def is_broadcast_hallucination(text: str) -> bool:
 
     channel = r"(?:我的|我们的|这个|本)?(?:频道|栏目|账号|直播间|视频号|作品)?"
     invite = (
-        r"(?:欢迎(?:大家)?(?:订阅|关注|点赞|收看|收听)|记得(?:订阅|关注|点赞|三连)|"
+        r"(?:欢迎(?:大家)?(?:订阅|关注|点赞|收看|收听)(?:[和与并、]?(?:订阅|关注|点赞|收看|收听)){0,3}|记得(?:订阅|关注|点赞|三连)(?:[和与并、]?(?:订阅|关注|点赞|三连)){0,3}|"
         r"请(?:不吝)?(?:大家)?(?:订阅|关注|点赞|转发|打赏)|求(?:订阅|关注|点赞|三连)|"
         r"喜欢(?:的话|的)?请?(?:点赞|关注|订阅|转发)|一键三连|素质三连|"
         r"点个?(?:赞|关注)|加个?关注|不要忘了?(?:订阅|关注|点赞))"
@@ -62,7 +62,8 @@ def is_broadcast_hallucination(text: str) -> bool:
     joined = verbs + r"(?:(?:和|与|并|、|加上|加)?" + verbs + r"){1,4}"
     # A part may contain a conventional ending as well as the call-to-action.
     phrase = (
-        rf"(?:{invite}{channel}(?:{tail})?|(?:{tail})(?:[，,]?(?:{tail}))?"
+        rf"(?:(?:{tail}[，,]?)?(?:{invite}{channel}|{joined})(?:[，,]?{tail})?"
+        rf"|(?:{tail})(?:[，,]?(?:{tail}))?"
         rf"|(?:{tail})(?:[，,]?(?:请|欢迎|记得))?{joined}"
         rf"|(?:欢迎|记得|喜欢.{{0,4}}|请(?:不吝)?)?{joined})"
     )

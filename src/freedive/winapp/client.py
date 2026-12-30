@@ -151,6 +151,7 @@ class FreefallWindowsClient:
         self._utility_steps = None
         self._last_search = None
         self._last_calc = None
+        self._calc_history: list[tuple[str, float]] = []
         self._server_handoff = False
         self._server_edit = False
         self._voice_hwnd = 0
@@ -449,6 +450,8 @@ class FreefallWindowsClient:
                                          **({'task_context': context} if context else {}))
                 asyncio.run_coroutine_threadsafe(_typed_calc(), self._loop)
                 return
+        if not context:
+            context = self._calc_context(text)
         asyncio.run_coroutine_threadsafe(
             self._emit("input.text.append", text=text.strip(), pointer={"x": px, "y": py},
                        **({'task_context': context} if context else {})),
@@ -1615,6 +1618,8 @@ class FreefallWindowsClient:
                     if not task_context and instant.navigation_names(text):
                         if not await self._wait_navigation_table(view, current):
                             return
+                if not task_context:
+                    task_context = self._calc_context(text)
                 if task_context:
                     extra["task_context"] = task_context
                 if self_act := instant.self_ui_action(text):
@@ -1671,7 +1676,7 @@ class FreefallWindowsClient:
             self._voice_error("尚未连接到本地 Brain，请稍后再开启实时语音")
             return False
         self._hf_active = True
-        use_vad = bool(self.settings.local_whisper or local_asr_host(self.settings) is not None)
+        use_vad = bool(self.settings.local_neural_stt or local_asr_host(self.settings) is not None)
         self._gate = SpeechGate(check_onset=self._submit_vad if use_vad else None)
         self._hf_overrun = False
 
@@ -2484,6 +2489,7 @@ class FreefallWindowsClient:
                 self._last_search = steps.search
                 if steps.calc is not None:
                     self._last_calc = steps.calc
+                    self._remember_calc(result, steps.calc.at)
                 self.cb.on_log("act", result)
                 self._caption("final", result)
             return {"cmd_id": cmd_id, "ok": True}
@@ -2813,6 +2819,24 @@ class FreefallWindowsClient:
         self._caption("final", message)
         self.cb.on_label("Listening")
 
+    def _remember_calc(self, summary: str, at: float) -> None:
+        label = summary.split("·", 1)[-1].strip() if "·" in summary else summary.strip()
+        if label:
+            self._calc_history.append((label, at))
+            del self._calc_history[:-5]
+
+    def _calc_context(self, text: str) -> str:
+        if not re.search(r"刚才|刚刚|之前|这.*轮|上一?轮|前.*轮|这个|那个|结果|答案|数字|数值|得数|算出来|计算器", text):
+            return ""
+        now = time.monotonic()
+        recent = [label for label, at in self._calc_history if now - at < 300]
+        if recent:
+            lines = [f"- 第 {i} 次：{label}" for i, label in enumerate(recent[-4:], 1)]
+            return "最近计算器历史（按先后顺序）：\n" + "\n".join(lines)
+        if self._last_calc and self._last_calc.value is not None and now - self._last_calc.at < 300:
+            return f"最近计算器结果：{self._last_calc.value:g}"
+        return ""
+
     async def _run_calc_followup(self, followup: tuple[str, str], generation: int) -> bool:
         kind, payload = followup
         win = utilities.foreground("calculator")
@@ -2861,6 +2885,7 @@ class FreefallWindowsClient:
             await asyncio.to_thread(post_all)
             msg, new_val = await asyncio.to_thread(utilities._calculator_result, win, display_expr, check, expected_override=expected)
             self._last_calc = utilities.CalcContext(win, new_val, time.monotonic())
+            self._remember_calc(msg, self._last_calc.at)
             self.cb.on_log("submitted", msg)
             self._caption("final", msg)
         except Exception as exc:

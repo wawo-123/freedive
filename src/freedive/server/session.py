@@ -943,7 +943,8 @@ class Session:
                 else:
                     b.hints.append(
                         "Direct Q&A requested. Answer the user's question concisely, accurately, and directly in their language with `say \"...\"`. "
-                        "Do not operate the desktop or click anything."
+                        "Do not operate the desktop, click anything, or emit `point`/`circle`/`arrow`/`highlight` unless the user asked to point at something on screen."
+                        + (" Note: you are in Drive mode and can operate the desktop — never claim you are in Guide mode or can only point." if (mode or self.mode) == "drive" else "")
                     )
             if annotation:
                 # Scope both planner and wire permissions to this task only.
@@ -979,6 +980,15 @@ class Session:
                         "unless the user explicitly asks to calculate or search them again):\n"
                         + "\n".join(f"- User: {q!r}; Assistant: {a[:200]}" for q, a in self.guide_history[-2:])
                     )
+            if self.chain_results and re.search(
+                r"刚才|刚刚|之前|这.*轮|上一?轮|前.*轮|那个|这个|上面|前面|结果|答案|数字|数值|得数|算出来|计算结果|继续|接着|为什么|为啥|怎么没|没执行|搞错|按.*说|照着",
+                text,
+            ):
+                b.hints.append(
+                    "Recent completed tasks in this session (context only — use the exact computed result/value "
+                    "if the user asks to record, type, compare, explain, or continue it; NEVER replay old actions):\n"
+                    + "\n".join(f"- Task: {qt!r} [{st}] -> {sm[:240]}" for qt, st, sm in self.chain_results[-4:])
+                )
             if isinstance(context, str) and context.strip():
                 if not is_chain_ctx or self.chain_results:
                     self.fresh_after = self.clock.now()

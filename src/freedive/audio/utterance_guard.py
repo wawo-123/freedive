@@ -46,7 +46,12 @@ def filler_only(text: str) -> bool:
     norm = _compact(text)
     if not norm:
         return True
-    return norm in _FILLER or bool(re.fullmatch(r"[嗯啊呃哦咳]{2,8}", norm))
+    if norm in _FILLER or bool(re.fullmatch(r"[嗯啊呃哦咳]{2,8}", norm)):
+        return True
+    return bool(re.fullmatch(
+        r"(?:嗯|啊|呃|哦|哎|喂|哈|嘿|嘶|对|好|咳|那个|这个|就是){1,4}",
+        norm,
+    )) and not re.fullmatch(r"(?:好|对|行|这个|那个)", norm)
 
 
 def pending_utterance(text: str) -> bool:
@@ -77,9 +82,41 @@ def pending_utterance(text: str) -> bool:
     # A bare standalone number ("一百", "100") with no verb/operator is an ASR cut-off fragment.
     if re.fullmatch(r"[0-9零〇一二两三四五六七八九十百千万亿点.]+", s):
         return True
+    # Trailing math operator or single bare number after calc/type verb ("计算58+", "算一下38×", "输入58×", "计算一下58").
+    if re.search(
+        r"(?:计算(?:一下)?|算(?:一下|一算|下)?|输入|键入)\s*[0-9零〇一二两三四五六七八九十百千万亿.]+\s*[+\-*/×÷加减乘除]$",
+        s,
+    ):
+        return True
+    if re.fullmatch(
+        r"(?:请|帮我|给我)?(?:计算(?:一下)?|算(?:一下|一算|下)?)\s*[0-9零〇一二两三四五六七八九十百千万亿.]+",
+        s,
+    ):
+        return True
     if re.search(r"(?:输入(?!框)|键入|打字|记下|写下|查找|搜索|翻译|听写).+", s):
         return False
     if s.endswith(("交给", "发给", "转给", "保存到", "然后", "并且", "接着")):
+        return True
+    # Truncated app prefix or incomplete follow-up verb ("关闭计", "打开记事", "打开计算器计算", "打开画图画一只", "打开微信给").
+    if re.fullmatch(
+        r"(?:请|帮我|给我)?(?:打开|启动|关闭|关掉|退出|切换到|切到)(?:一下|我的|那个|这个)?"
+        r"(?:计|记|记事|计算|画|浏|浏览|微|设|终|任|资源|控制|邮|电|音|视|文)",
+        s,
+    ):
+        return True
+    if re.fullmatch(
+        r"(?:请|帮我|给我)?(?:打开|启动|用|在)(?:一下|我的)?(?:计算器|记事本|画图|画板|浏览器|微信)"
+        r"(?:里|中)?(?:然后|并|再)?(?:计算|算|画|绘|写|记|记录|搜|搜索|找|发|输入|画一[个只朵张条棵座]|写一[个句段行]|给)(?:一下)?",
+        s,
+    ):
+        return True
+    if re.fullmatch(
+        r"(?:请|帮我|给我)?(?:在)?(?:桌面|这里|那里|屏幕|文件夹)?(?:上|里|中)?(?:把|将)(?:桌面|这里|那里|屏幕|文件夹)?(?:上|里|中)?的?"
+        r"(?:(?:那个|这个)?(?:文件|东西|图片|照片|窗口|内容|文字|任务))?",
+        s,
+    ):
+        return True
+    if re.fullmatch(r"(?:请|帮我|给我)?把任务(?:发给|交给|转给)[\u4e00-\u9fff]{1,3}", s):
         return True
     if re.fullmatch(r"(?:打开|启动|进入|查找|搜索)(?:我|你|他|她|它)?的?", s):
         return True

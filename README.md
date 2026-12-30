@@ -32,6 +32,13 @@
 | --- | --- |
 | ![Live voice captions](docs/listening.png) | ![Verified calculator receipt](docs/receipt.png) |
 
+### What changed in v0.2.4
+
+- **Security fix (`GHSA-8r7c-h8gg-9gw6`)**: Authenticated the POSIX Unix-domain control socket (`control-<port>.token`, `0600` mode, `SO_PEERCRED`/`getpeereid` peer-UID check, fail-closed `Hub.control()`) and closed the `SafetyGate` `control+m` / terminal submit bypass (`control+m`, split `hold` combos, and terminal-scoped `return` / `shift+return` / `control+j` require confirmation). Thanks to **Yiheng Sun (Xi'an Jiaotong University)** (`@Silakge`) for reporting and verifying commit `ca131f7`.
+- **No guessing on cut-off or ambiguous speech**: Tightened `utterance_guard.py` (compound fillers, trailing math operators even after `输入`, bare single-operand math, truncated app prefixes, incomplete follow-ups) and `speech_guard.py` outro filtering; added strict non-speculation guidance in `prompt.py` and fixed `Drive` mode direct Q&A not claiming `Guide` mode or drawing phantom pointers. Real-audio partial/noisy/ambiguous suite: **50/50** (no fabricated actions; valid controls intact).
+- **Calculator, Notepad context & Qwen3-ASR VAD**: Expanded ASR homophones (`资本器` / `机算器` / `记算器` / `计算及` / `鸡算器` → `计算器`), spoken calc follow-ups (`剪去` / `成以` / `除于` / `把 … 算一下`), and `开计算器` shorthand; blocked literal fast-path typing of deictic phrases (`这个计算结果`, `刚才那个`) into Notepad; added rolling 5-entry calculator history & recent `chain_results` injection across turns; fixed `use_vad` in `client.py` to check `local_neural_stt` so `qwen3-asr` gets onset VAD again.
+- **Docs**: Added the local painting engine overview and `gpt-6.3-astra` / `gpt-6.1-sol` / `gpt-6.1-terra` side-by-side comparison.
+
 ### What changed in v0.2.3
 
 Spent the last round running real audio through everyday workflows and fixing the rough edges that kept showing up:
@@ -168,7 +175,7 @@ Same `Studio` freehand pipeline (`paint_mode="direct"`, `paint_rounds=3`, `paint
 > **Easiest recommended combo (2 API keys total)**: `Main Brain = DeepSeek V4.1 Flash key` + `Cloud STT = Doubao Seed-ASR 2.0 key` + `TTS = free Microsoft Neural Voice`.
 
 ### 1. Install & Launch
-- **Standalone MSI Installer (Recommended)**: Download `Freedive-Windows-0.2.3-x64.msi` from [Releases](https://github.com/wawo-123/freedive/releases) and run it (CPython 3.13 + Edge Neural TTS + native runtime bundled).
+- **Standalone MSI Installer (Recommended)**: Download `Freedive-Windows-0.2.4-x64.msi` from [Releases](https://github.com/wawo-123/freedive/releases) and run it (CPython 3.13 + Edge Neural TTS + native runtime bundled).
 - **Run from Source**:
   ```powershell
   git clone https://github.com/wawo-123/freedive.git
