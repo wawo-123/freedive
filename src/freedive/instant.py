@@ -1120,26 +1120,45 @@ def _match_zh(text: str) -> Intent | None:
         return Intent("press", keys=("control", "tab"))
     if s in ("上一个标签页", "上个标签页", "切换上一个标签", "切换到上一个标签页", "切换到上个标签页"):
         return Intent("press", keys=("control", "shift", "tab"))
+    m_close = re.fullmatch(
+        r"(?:关闭|关掉|退出)(?:一下|我的|这个|那个)?\s*"
+        r"(计算器|记事本|画图|画板|浏览器|微软浏览器|谷歌浏览器|火狐浏览器|火狐|edge(?:浏览器)?|chrome(?:浏览器)?|firefox|"
+        r"ego(?:浏览器)?|豆包(?:浏览器)?|word|excel|ppt|powerpoint|wps|vscode|微信|wechat|"
+        r"资源管理器|文件资源管理器|终端|powershell|cmd|任务管理器|进程管理器)",
+        s,
+        re.I,
+    )
+    if m_close:
+        app = m_close.group(1).strip()
+        return Intent("batch", text=app, lines=("close " + quote(app),))
     # Try exact phrase after "打开/启动/运行" or "切换到/切到/切回/回到/转到" (preserves names like "新建文件夹" or full paths).
+    def _resolve_open_name(raw: str) -> str | None:
+        if raw.lower() in _ZH_SITE_URLS:
+            return _ZH_SITE_URLS[raw.lower()]
+        if _is_simple_zh_open_target(raw):
+            return raw
+        if raw.endswith("浏览器") and len(stem := raw[:-3].strip()) >= 2 and _is_simple_zh_open_target(stem):
+            return stem
+        return None
+
     m_raw_open = re.fullmatch(r"(?:再)?(?:打开|启动|运行)\s*(?:一下|我的|这个|那个)?\s*(.+)", s)
     if m_raw_open:
-        raw_name = m_raw_open[1].strip()
-        if _is_simple_zh_open_target(raw_name):
-            return Intent("open", text=_ZH_SITE_URLS.get(raw_name.lower(), raw_name))
+        if resolved := _resolve_open_name(m_raw_open[1].strip()):
+            return Intent("open", text=resolved)
     m_switch = re.fullmatch(r"(?:再)?(?:切换到|切换回|切到|切回|回到|转到)\s*(?:一下|我的|这个|那个)?\s*(.+)", s)
     if m_switch:
         sw_name = m_switch[1].strip()
         if (
             not re.search(r"标签页|标签|窗口|桌面|输入法|模式|静音|暗色|深色|浅色|中文|英文|上一个|下一个|上个|下个|刚才|前面|后面|顶部|底部|开头|结尾", sw_name)
-            and _is_simple_zh_open_target(sw_name)
         ):
-            return Intent("open", text=_ZH_SITE_URLS.get(sw_name.lower(), sw_name))
+            if resolved := _resolve_open_name(sw_name):
+                return Intent("open", text=resolved)
     m = _ZH_OPEN.match(s)
     if m:
         name = re.sub(r"^(?:那个|这个|一下)\s*", "", m[1].strip())
-        if name.lower() in _ZH_SITE_URLS:
-            return Intent("open", text=_ZH_SITE_URLS[name.lower()])
-        return Intent("open", text=_ZH_SITE_URLS.get(name.lower(), name)) if _is_simple_zh_open_target(name) else None
+        if resolved := _resolve_open_name(name):
+            return Intent("open", text=resolved)
+        return None
     low_s = s.lower()
     if low_s in _ZH_OPEN_EXACT:
         return Intent("open", text=_ZH_SITE_URLS.get(low_s, s))

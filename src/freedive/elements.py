@@ -149,7 +149,7 @@ def parse_table(data: dict) -> ElementTable:
     raw_wins = data.get("open_windows")
     open_wins: tuple[str, ...] = ()
     if isinstance(raw_wins, list):
-        open_wins = tuple(w for x in raw_wins[:20] if (w := _clean_text(x)))
+        open_wins = tuple(win for x in raw_wins[:20] if (win := _clean_text(x)))
     return ElementTable(
         table, seq, w, h, out,
         truncated=data.get("truncated") is True or capped,

@@ -32,6 +32,12 @@
 | --- | --- |
 | ![Live voice captions](docs/listening.png) | ![Verified calculator receipt](docs/receipt.png) |
 
+### What changed in v0.2.6
+
+- **Fixed 100% dropped UIA `#N` elements (`elements.py:152`)**: A walrus variable collision (`w := _clean_text(x)` while building `open_windows`) overwrote frame width `w = 960` with the last window title string, causing `ElementTable.fits(960, 540)` to return `False` on every frame (55/55 recent turns saw `elements: 0`, forcing a `420 ms` dead wait per turn, `41.8%` `inspect` turns, and disabling `#N` clicks, popup/modal checks, and `close_targets_arrived()`). Renamed to `win :=` and added a regression test.
+- **Faster UIA reuse (`brain/loop.py`)**: Bumped `UIA_FAST_REUSE_S` from `0.25` to `0.85` to match the client's `0.32s / 1.2s` refresh cadence without needless `wait_for` stalls.
+- **Instant app close & `<Name>浏览器` switching (`instant.py`, `act/win_close.py`)**: Added standalone Chinese app-close fast paths (measured `关闭浏览器。` `11.76 s → 0.09 ms`; tab/save-dialog phrases stay untouched), stripped trailing `浏览器` as a fallback in `open` / `切换到` (measured `切换到 Ego 浏览器。` `10.51 s → 52.53 ms`), and added `ego` / `ego浏览器` aliases in `win_close.py`.
+
 ### What changed in v0.2.5
 
 - **Silero VAD for cloud STT (fixes stuck "已收到声音，正在识别…")**: Enabled bundled Silero VAD (`check_onset` + `check_tail`) for Doubao / OpenAI / Groq / cloud STT whenever `faster_whisper` + `onnxruntime` are available, and pre-warmed Silero off the audio/GUI thread so the first utterance skips the 640 ms cold-start timeout. Tuned `background_only()` from `24× / threshold=0.18 / min_ms=0` to `4× / threshold=0.38 / min_ms=80` (rejects fluctuating Realtek ambient noise while keeping `0.04×` soft speech) and relaxed `check_tail()` (`quiet <= 2`, `mean <= 650`, `0.55–1.60×`).
@@ -180,7 +186,7 @@ Same `Studio` freehand pipeline (`paint_mode="direct"`, `paint_rounds=3`, `paint
 > **Easiest recommended combo (2 API keys total)**: `Main Brain = DeepSeek V4.1 Flash key` + `Cloud STT = Doubao Seed-ASR 2.0 key` + `TTS = free Microsoft Neural Voice`.
 
 ### 1. Install & Launch
-- **Standalone MSI Installer (Recommended)**: Download `Freedive-Windows-0.2.5-x64.msi` from [Releases](https://github.com/wawo-123/freedive/releases) and run it (CPython 3.13 + Edge Neural TTS + native runtime bundled).
+- **Standalone MSI Installer (Recommended)**: Download `Freedive-Windows-0.2.6-x64.msi` from [Releases](https://github.com/wawo-123/freedive/releases) and run it (CPython 3.13 + Edge Neural TTS + native runtime bundled).
 - **Run from Source**:
   ```powershell
   git clone https://github.com/wawo-123/freedive.git

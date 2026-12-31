@@ -348,3 +348,12 @@ def test_session_table_json_roundtrip():
     raw = json.loads(json.dumps(payload(dict(FIELD, enabled=True, value="Je"), SEARCH)))
     t = parse_table(raw)
     assert isinstance(t, ElementTable) and t.get(1)["value"] == "Je" and "enabled" not in t.get(1)
+
+
+def test_parse_table_preserves_frame_width_with_open_windows():
+    raw = payload(FIELD, SEARCH)
+    raw["frame"] = [960, 540]
+    raw["open_windows"] = ["Edge", "Notepad", "设置"]
+    t = parse_table(raw)
+    assert t.width == 960 and t.height == 540 and t.fits(960, 540)
+    assert t.open_windows == ("Edge", "Notepad", "设置")

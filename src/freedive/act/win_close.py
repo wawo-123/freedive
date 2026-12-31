@@ -52,6 +52,8 @@ _APP_ALIASES: dict[str, tuple[str, ...]] = {
     "豆包": ("doubao.exe", "豆包", "doubao"),
     "doubao": ("doubao.exe", "豆包", "doubao"),
     "豆包浏览器": ("doubaobrowser.exe", "豆包浏览器"),
+    "ego": ("ego.exe", "ego lite", "ego"),
+    "ego浏览器": ("ego.exe", "ego lite", "ego"),
     "deepseek": ("deepseek harness.exe", "deepseek harness", "deepseek"),
     "deepseek harness": ("deepseek harness.exe", "deepseek harness"),
     "深度求索": ("deepseek harness.exe", "deepseek harness", "deepseek"),

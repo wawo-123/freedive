@@ -65,7 +65,7 @@ _EDITOR_WINDOW = re.compile(
 )
 # Reuse a fresh UIA table immediately when scans are throttled; avoids a
 # fixed 0.12s wait on every planner turn when the last scan is still current.
-UIA_FAST_REUSE_S = 0.25
+UIA_FAST_REUSE_S = 0.85
 
 
 _OPEN_MEDIA_TASK_RE = re.compile(r"(?:点开|打开|播放|打开看|看(?:一下|下)?).*(?:视频|影片|文章|帖子|专栏|直播)")

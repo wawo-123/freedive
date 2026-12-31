@@ -32,6 +32,12 @@
 | --- | --- |
 | ![实时语音字幕与音量反馈](docs/listening.png) | ![核对后的计算器执行回执](docs/receipt.png) |
 
+### v0.2.6 更新内容
+
+- **修复 UIA `#N` 元素 100% 丢失的严重性能 Bug（`elements.py:152`）**：解析 `open_windows` 时海象运算符 `w := _clean_text(x)` 覆盖了帧宽 `w = 960`（变成最后一个窗口标题字符串），导致 `ElementTable.fits(960, 540)` 永远返回 `False`——近期 **55/55 轮全部 `elements: 0`**，每轮白等 `420 ms` 超时、被迫触发 `41.8%` `inspect` 与大量 `wait`，且弹窗/风险弹窗检测和 `close_targets_arrived()` 全部失效。已改为 `win :=` 并补回归单测。
+- **减少无谓 UIA 等待（`brain/loop.py`）**：`UIA_FAST_REUSE_S` 由 `0.25` 调至 `0.85`，对齐客户端 `0.32s / 1.2s` 刷新节奏。
+- **补齐关闭应用与 `<名>浏览器` 快路径（`instant.py`、`act/win_close.py`）**：新增独立应用关闭快路径（不拦截标签页/保存指令，实测「关闭浏览器。」`11.76 s → 0.09 ms`）；`open` / `切换到` 支持去尾部「浏览器」回退解析已装 `.exe`（实测「切换到 Ego 浏览器。」`10.51 s → 52.53 ms`）；`win_close.py` 补齐 `ego` / `ego浏览器` 别名。
+
 ### v0.2.5 更新内容
 
 - **云端 STT 开启 Silero VAD（修复卡在「已收到声音，正在识别…」）**：内置 `faster_whisper` + `onnxruntime` 可用时，豆包/OpenAI/Groq 等云端 STT 也统一启用 Silero `check_onset` 与 `check_tail` 并在启动/开启实时语音时异步预热（冷启动 `2072 ms` → 热态 `1.1 ms`）；将 `background_only()` 从 `24× / 0.18 / 0 ms` 收紧为 `4× / 0.38 / 80 ms`（过滤 Realtek 麦克风底噪波动，仍保留 `0.04×` 轻声触发），并放宽 `check_tail()` 适配波动底噪（`quiet <= 2`、`mean <= 650`、`0.55–1.60×`）。
@@ -181,7 +187,7 @@
 > **最省心推荐配置（共 2 个 API Key）**：`主大脑 = DeepSeek V4.1 Flash Key` + `语音识别 = 豆包 Seed-ASR 2.0 Key` + `语音播报 = 微软神经语音晓晓（免费免 Key）`。
 
 ### 第 1 步：安装与启动
-- **独立安装包（推荐）**：前往 [Releases](https://github.com/wawo-123/freedive/releases) 下载 `Freedive-Windows-0.2.5-x64.msi` 并双击安装（内置独立 Python 3.13 运行时、Edge Neural TTS、UIA 与回声消除组件，无需预装开发环境）。
+- **独立安装包（推荐）**：前往 [Releases](https://github.com/wawo-123/freedive/releases) 下载 `Freedive-Windows-0.2.6-x64.msi` 并双击安装（内置独立 Python 3.13 运行时、Edge Neural TTS、UIA 与回声消除组件，无需预装开发环境）。
 - **源码运行**：
   ```powershell
   git clone https://github.com/wawo-123/freedive.git
