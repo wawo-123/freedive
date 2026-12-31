@@ -250,7 +250,11 @@ class DoubaoASRTranscription:
         pcm16, out_rate = self._resample_to_16k(trimmed, rate)
         audio_b64 = base64.b64encode(pcm_to_wav(pcm16, out_rate)).decode("ascii")
         raw_rms = pcm16_rms(pcm16)
-        has_real_speech = len(pcm16) >= 16000 * 2 * 0.45 and raw_rms >= 250.0
+        import numpy as np
+
+        raw_arr = np.frombuffer(pcm[: len(pcm) - (len(pcm) % 2)], dtype="<i2").astype(np.float32)
+        ac_std = float(np.std(raw_arr)) if len(raw_arr) > 1 else 0.0
+        has_real_speech = len(pcm16) >= 16000 * 2 * 0.45 and raw_rms >= 250.0 and ac_std >= 80.0
         headers = {
             "Content-Type": "application/json",
             "X-Api-Resource-Id": self.resource_id,
@@ -716,7 +720,7 @@ class FasterWhisperTranscription:
 
     # Whisper treats initial_prompt as preceding speech. Avoid complete example
     # commands and keep application-specific vocabulary out of unrelated decoders.
-    _ZH_PROMPT = "简体中文，标点符号。记事本、计算器、画图、浏览器、设置、标签页、复制、粘贴、分屏、截屏、剪贴板、微信、豆包、B站、Vivado、MATLAB、VS Code、GitHub、Chrome、DeepSeek。"
+    _ZH_PROMPT = "简体中文，标点符号。记事本、输入框、画图、浏览器、设置、标签页、复制、粘贴、分屏、截屏、剪贴板、微信、豆包、B站、Vivado、MATLAB、VS Code、GitHub、Chrome、DeepSeek。"
     _EDITOR_PROMPT = "简体中文。在剪映里编辑视频。时间线、播放头、帧、三帧、五帧、剪辑点、关键帧、字幕、片段、预览、片头、片尾。"
 
     _NOTEPAD_PROMPT = (

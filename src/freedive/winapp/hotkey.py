@@ -73,6 +73,13 @@ def get_cursor_pos() -> tuple[float, float]:
     return 0.0, 0.0
 
 
+_PASSIVE_VKS = frozenset({
+    0x10, 0x11, 0x12, 0x14, 0x5B, 0x5C, 0x90, 0x91,
+    0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5,
+    0xAD, 0xAE, 0xAF, 0xB0, 0xB1, 0xB2, 0xB3,
+})
+
+
 class WindowsGlobalHooks:
     """Listen-only WH_KEYBOARD_LL + WH_MOUSE_LL monitor on a dedicated Win32 message thread."""
 
@@ -89,7 +96,8 @@ class WindowsGlobalHooks:
         self._on_ptt_end = on_ptt_end
         self._on_user_input = on_user_input
 
-        self.watch_user_input = False
+        self._watch_user_input = False
+        self._watch_since = 0.0
         self.error: str | None = None
 
         self._ctrl_down = False
@@ -104,6 +112,19 @@ class WindowsGlobalHooks:
         self._ready = threading.Event()
         self._thread_id: int | None = None
         self._thread: threading.Thread | None = None
+
+    @property
+    def watch_user_input(self) -> bool:
+        return self._watch_user_input
+
+    @watch_user_input.setter
+    def watch_user_input(self, value: bool) -> None:
+        flag = bool(value)
+        if flag and not self._watch_user_input:
+            self._watch_since = time.monotonic()
+            self._last_mouse_pt = None
+            self._user_move_accum = 0.0
+        self._watch_user_input = flag
 
     def start(self) -> bool:
         if self._thread is not None and self._thread.is_alive():
@@ -192,7 +213,12 @@ class WindowsGlobalHooks:
                                     self._on_double_escape()
                                 else:
                                     self._last_esc_t = now
-                            elif self.watch_user_input and not self._ptt_active:
+                            elif (
+                                self.watch_user_input
+                                and not self._ptt_active
+                                and vk not in _PASSIVE_VKS
+                                and (time.monotonic() - self._watch_since) >= 0.30
+                            ):
                                 self._on_user_input("key_down")
                 except Exception:
                     pass

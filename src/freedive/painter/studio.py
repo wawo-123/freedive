@@ -141,19 +141,34 @@ async def _json(provider, system, prompt, image=None, *, timeout=120, progress=N
     messages = [Message("system", system), Message("user", json.dumps(prompt, ensure_ascii=False))]
     images = [_frame(image)] if image is not None else []
     content = ""
-    next_update = monotonic() + 1.5
     if hasattr(provider, "read_timeout"):
         provider.read_timeout = timeout
     async with asyncio.timeout(timeout):
-        async for part in provider.stream(messages, images=images, max_tokens=max_tokens):
-            content += part
-            if len(content) > 52000:
-                raise ValueError("Oversize art response")
-            if progress and system == _DESIGN and monotonic() >= next_update:
-                next_update = monotonic() + 1.5
-                count = len(_STROKE_ROW.findall(content))
-                if count:
-                    progress(count)
+        for attempt in range(2):
+            content = ""
+            next_update = monotonic() + 1.5
+            try:
+                async for part in provider.stream(messages, images=images, max_tokens=max_tokens):
+                    content += part
+                    if len(content) > 52000:
+                        raise ValueError("Oversize art response")
+                    if progress and system == _DESIGN and monotonic() >= next_update:
+                        next_update = monotonic() + 1.5
+                        count = len(_STROKE_ROW.findall(content))
+                        if count:
+                            progress(count)
+                break
+            except Exception as exc:
+                import httpx
+                from ..providers.base import blip_delay
+
+                retryable = isinstance(exc, (httpx.TransportError, httpx.TimeoutException)) or (
+                    blip_delay(exc) is not None or "正文陷入了循环" in str(exc)
+                )
+                if attempt == 0 and retryable:
+                    await asyncio.sleep(0.5)
+                    continue
+                raise
     text = content.strip()
     if text.startswith("```") and text.endswith("```"):
         text = text[3:-3].removeprefix("json").strip()

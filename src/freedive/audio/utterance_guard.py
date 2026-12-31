@@ -118,6 +118,9 @@ def pending_utterance(text: str) -> bool:
         return True
     if re.fullmatch(r"(?:请|帮我|给我)?把任务(?:发给|交给|转给)[\u4e00-\u9fff]{1,3}", s):
         return True
+    # Clipped travel/chat fragment with no desktop/UI verb ("要去成都", "明天要去北京").
+    if re.fullmatch(r"(?:我|我们)?(?:明天|今天|后天|下周|马上|准备|打算)?要去[\u4e00-\u9fff]{2,6}", s):
+        return True
     if re.fullmatch(r"(?:打开|启动|进入|查找|搜索)(?:我|你|他|她|它)?的?", s):
         return True
     # Last clause in a chain, after a comma or conjunction. Do not flag a

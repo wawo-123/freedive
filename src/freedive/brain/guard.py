@@ -104,7 +104,8 @@ def simple_window_task(task: str) -> bool:
     """Only one short launch/close request, never a compound workflow or in-app tab/menu action."""
     return bool(re.fullmatch(
         r"(?:帮我|请|给我)?(?:打开|启动|关掉|关闭)\s*(?:一下)?"
-        r"(?!.*(?:然后|并|接着|再|还有|同时|以及|和|及|跟|与|、|,|，|\band\b|搜索|输入|计算\d|画一|编辑|剪辑|文件|网页|所有|全部|"
+        r"(?!.*(?:然后|并|接着|再|还有|同时|以及|和|及|跟|与|、|,|，|\band\b|搜索|输入|计算\d|画一|编辑|剪辑|文件|网页|页面|网站|网址|所有|全部|"
+        r"进入|访问|跳转|前往|浏览|比利比利|哔哩哔哩|b站|bilibili|百度|知乎|抖音|微博|淘宝|京东|github|youtube|google|bing|"
         r"标签|tab|其他|其它|多余|右侧|左侧|当前|弹窗|广告|通知|菜单|历史记录|书签|无痕|隐私|扩展|插件))"
         r"[\w. +\-]{1,32}[。！!]?", task.strip(), re.I))
 

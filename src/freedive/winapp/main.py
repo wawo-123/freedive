@@ -391,10 +391,10 @@ def main() -> None:
     bridge.ink_draw.connect(lambda sh, p, col, ttl: overlay.add_ink(sh, p, col, ttl))
     bridge.confirm_req.connect(confirm_pill.ask)
     bridge.error_msg.connect(on_error_event)
-    bridge.working_changed.connect(lambda w: setattr(hooks, "watch_user_input", w))
+    bridge.working_changed.connect(lambda w: setattr(hooks, "watch_user_input", bool(w and settings.mode == "drive")))
 
     bridge.double_esc.connect(lambda: do_stop("escape"))
-    bridge.user_input.connect(lambda kind: do_stop(f"user_input:{kind}"))
+    bridge.user_input.connect(lambda kind: do_stop(f"user_input:{kind}") if kind != "mouse_move" else None)
     bridge.barge_in.connect(lambda: do_stop("voice_stop"))
     bridge.tts_barge_in.connect(speaker.stop)
 
@@ -446,7 +446,7 @@ def main() -> None:
             ans = QMessageBox.question(
                 popover,
                 "启用 Drive 模式？",
-                "Drive 模式会接管你的真实鼠标和键盘。随时可以连按两下 Esc 或移动鼠标立即接管。\n\n是否开启？",
+                "Drive 模式会接管你的真实鼠标和键盘。随时可以连按两下 Esc、点击鼠标或说「停」立即接管。\n\n是否开启？",
             )
             if ans != QMessageBox.StandardButton.Yes:
                 return

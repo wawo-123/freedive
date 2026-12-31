@@ -130,6 +130,8 @@ _ZH_SHORTCUTS = {
     "关闭当前标签页": "control+w", "关闭标签页": "control+w", "关掉标签页": "control+w", "关掉当前标签页": "control+w",
     "关掉这个标签页": "control+w", "关闭这个标签页": "control+w", "把这个标签页关掉": "control+w",
     "把当前标签页关掉": "control+w", "把标签页关掉": "control+w", "把当前标签页关闭": "control+w", "把标签页关闭": "control+w",
+    "关闭当前页面": "control+w", "关掉当前页面": "control+w", "关掉这个页面": "control+w", "关闭这个页面": "control+w",
+    "把这个页面关掉": "control+w", "把当前页面关掉": "control+w",
     "恢复标签页": "control+shift+t", "重新打开关闭的标签页": "control+shift+t",
     "恢复关闭的标签页": "control+shift+t", "恢复刚才关闭的标签页": "control+shift+t",
     "新建无痕窗口": "control+shift+n", "打开无痕窗口": "control+shift+n",

@@ -14,8 +14,11 @@ _DRAW_MATH = re.compile(
 )
 _NUMBER = r"[0-9一二两三四五六七八九十百千万零]"
 _BAD_OPERATOR = re.compile(rf"{_NUMBER}(?:减剧|减句|减具|成以){_NUMBER}")
-_PROMPT_ECHO = ("记事本输入框浏览器画图", "浏览器画图运笔时间线", "chatgptantigravitydeepseekharness",
-                "时间线播放头帧三帧五帧", "剪映时间线播放头分割片段", "打开记事本画图计算器浏览器搜索")
+_PROMPT_ECHO = (
+    "记事本输入框浏览器画图", "记事本输入框画图浏览器", "简体中文标点符号记事本",
+    "浏览器画图运笔时间线", "chatgptantigravitydeepseekharness",
+    "时间线播放头帧三帧五帧", "剪映时间线播放头分割片段", "打开记事本画图计算器浏览器搜索",
+)
 
 
 def is_broadcast_hallucination(text: str) -> bool:

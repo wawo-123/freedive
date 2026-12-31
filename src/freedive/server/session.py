@@ -778,7 +778,7 @@ class Session:
             return []
         subtasks = split_tasks(text)
         launched = []
-        busy = bool(self.job and not self.job.done())
+        busy = bool(self.job and not self.job.done() and self.current is not None)
         for st in subtasks:
             if st.lane == "parallel_qa" and not scripted(self.cfg.provider):
                 t = self._spawn_parallel(st.text, mode=mode)
@@ -1328,7 +1328,8 @@ class Session:
             if job and not job.done() and job != asyncio.current_task():
                 job.cancel()
                 await asyncio.gather(job, return_exceptions=True)
-        self.job = None
+        if self.job is asyncio.current_task():
+            self.job = None
         self.active_brain = None
         if self.current:
             self.stopped.add(self.current)

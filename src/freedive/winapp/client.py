@@ -165,6 +165,7 @@ class FreefallWindowsClient:
         self._actions = 0
         self._attempted = 0
         self._failures = 0
+        self._unrecovered_failures = 0
         self._spoken = ""
         self._edit_result = ""
         self._completed_steps: list[str] = []
@@ -2267,7 +2268,7 @@ class FreefallWindowsClient:
                 self._confirm_active = ""
                 self._task_id = task_id
                 self._busy = True
-                self.cb.on_working_changed(True)
+                self.cb.on_working_changed(self.settings.mode == "drive")
                 self._utility_steps = None
                 if self._server_utilities and not instant.screen_annotation(title):
                     intent = instant.windows_utility(title) or instant.match(title)
@@ -2281,6 +2282,7 @@ class FreefallWindowsClient:
                 self._actions = 0
                 self._attempted = 0
                 self._failures = 0
+                self._unrecovered_failures = 0
                 self._spoken = self._edit_result = ""
                 prior, self._resume_steps = self._resume_steps, None
                 self._prior_steps = prior[1] if prior and prior[0] == title else []
@@ -2314,16 +2316,21 @@ class FreefallWindowsClient:
                     self._save_snapshot(self._last_task_text, "画图", status="paint_waiting")
                     # The save prompt has already ended this turn with an actionable status.
                     return
+                unrecovered = (
+                    self._failures
+                    if (self._video_binding or self._utility_steps or state != "done" or not self._actions)
+                    else self._unrecovered_failures
+                )
                 if state == "stopped":
                     self.cb.on_log("stopped", self._edit_result if self._failures and self._edit_result else "任务已停止")
                 elif self.settings.mode != "drive":
                     self.cb.on_log("preview", self._edit_result or "演练或引导模式，未操作桌面")
-                elif self._failures:
+                elif unrecovered:
                     if self._actions:
                         self.cb.on_log("partial", f"部分操作已收到成功回执（{self._actions} 项），"
-                                       f"另有 {self._failures} 项失败，请检查日志")
+                                       f"另有 {unrecovered} 项失败，请检查日志")
                     else:
-                        self.cb.on_log("partial", f"未确认操作成功（{self._failures} 项失败），请检查日志")
+                        self.cb.on_log("partial", f"未确认操作成功（{unrecovered} 项失败），请检查日志")
                 elif feedback.startswith(video.QUESTION):
                     self.cb.on_log("partial" if self._actions else "answered", feedback)
                 elif self._actions:
@@ -2334,7 +2341,7 @@ class FreefallWindowsClient:
                 request, self._nav_request = self._nav_request, None
                 if self._last_task_text:
                     self._save_snapshot(self._last_task_text, self._foreground_name(),
-                                        status="done" if state == "done" and not self._failures else "stopped")
+                                        status="done" if state == "done" and not unrecovered else "stopped")
                 if (request and state == "done" and self.settings.mode == "drive"
                         and self.settings.allow_drive is True and self._video_binding == request.binding
                         and request.generation == self._input_generation and title == request.text
@@ -2414,6 +2421,8 @@ class FreefallWindowsClient:
                 if acting:
                     if result.get("ok"):
                         self._actions += 1
+                        if not self._video_binding and not self._utility_steps:
+                            self._unrecovered_failures = 0
                         self._completed_steps.append(step)
                         if self._task_id and self._last_task_text:
                             self._save_snapshot(self._last_task_text, self._foreground_name())
@@ -2422,6 +2431,7 @@ class FreefallWindowsClient:
                             self._nav_receipts.append(item["line"])
                     else:
                         self._failures += 1
+                        self._unrecovered_failures += 1
             await self._emit("computer.command.results", results=results)
             # Trigger an immediate fresh post-action screenshot so next turn starts fast
             if refresh and self._capture_now is not None:
@@ -3040,7 +3050,7 @@ class FreefallWindowsClient:
                     self.cb.on_label("Done")
                     return {"cmd_id": cmd_id, "ok": True}
                 self.cb.on_label("Working")
-                self.cb.on_working_changed(True)
+                self.cb.on_working_changed(self.settings.mode == "drive")
                 stage_changed("正在检查当前画布的封闭区域")
                 painter = Win11PaintExecutor(self._backend)
                 painter.on_stage = stage_changed

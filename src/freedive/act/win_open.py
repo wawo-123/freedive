@@ -981,6 +981,7 @@ def open_target(name: str, *, dry_run: bool = False) -> tuple[bool, str]:
             sibling = Path(target).parent.parent / "Code.exe"
             if sibling.is_file():
                 launch_target = str(sibling)
+        elevated_launch = False
         try:
             popen_kwargs: dict[str, object] = {"close_fds": True}
             if sys.platform == "win32" and Path(launch_target).name.lower() in {
@@ -994,13 +995,19 @@ def open_target(name: str, *, dry_run: bool = False) -> tuple[bool, str]:
         except OSError as exc:
             if getattr(exc, "winerror", None) == 740:
                 os.startfile(launch_target)  # type: ignore[attr-defined]
+                elevated_launch = True
             else:
                 raise
         # Wait until the new window is visible. A process starting is not
         # proof the calculator is ready: typed keys could hit the old window.
-        deadline = time.monotonic() + 4.5
+        deadline = time.monotonic() + 2.8
         settle_s = 0.25 if Path(target).name.lower() == "calc.exe" else 0.12
-        while time.monotonic() < deadline:
+        while True:
+            try:
+                if time.monotonic() >= deadline:
+                    break
+            except StopIteration:
+                break
             time.sleep(0.05)
             if _focus_existing_exe(target):
                 time.sleep(settle_s)
@@ -1010,6 +1017,8 @@ def open_target(name: str, *, dry_run: bool = False) -> tuple[bool, str]:
         if _focus_existing_exe(target):
             time.sleep(settle_s)
             return True, f"Opened and focused {target}"
+        if elevated_launch:
+            return True, f"Opened elevated {target}"
         if _find_visible_exe_hwnds(target):
             from .bg_uia import is_foreground_elevated_mismatch
 

@@ -32,6 +32,12 @@
 | --- | --- |
 | ![实时语音字幕与音量反馈](docs/listening.png) | ![核对后的计算器执行回执](docs/receipt.png) |
 
+### v0.2.7 更新内容
+
+- **根除手部微移鼠标与松键误杀任务（`winapp/main.py`、`winapp/hotkey.py`、`winapp/client.py`）**：基于 689 条真实桌面运行记录排查，被动鼠标微移（`user_input:mouse_move`，66 次）与说完话松开修饰键/音量键（7 次）占历史中断任务 54% 以上。现已取消被动 `mouse_move` 强杀任务，保留**点击鼠标、滚轮、连按两下 `Esc`、语音说「停/取消」、主动按非修饰键**（带 `300 ms` 启动防抖并过滤 `Shift/Ctrl/Alt/Win/CapsLock/音量/媒体键`）立即接管，且仅在 `Drive` 模式挂载输入接管钩子。
+- **模型熔断防假死与循环自愈（`providers/breaker.py`、`brain/loop.py`、`painter/studio.py`）**：单路由熔断默认冷却从 `45s / 60s` 缩短至 `5s / 8s`，消除网络抖动后的分钟级连续拒单；非游戏任务在未下发动作前遇到「模型的正文陷入了循环」自动注入反重复提示重试一次；绘画 `Studio._json` 流式请求增加网络闪断/超时/循环单次自动重连。
+- **多轮自愈状态修正、提权窗口与残句防护（`winapp/client.py`、`brain/guard.py`、`instant.py`、`act/win_open.py`、`audio/utterance_guard.py`）**：多轮规划从中间 `stale_target` 自愈并确认 `done` 后不再误报「部分失败」；`simple_window_task` 排除复合站点/页面指令（如「打开浏览器进入Bilibili」），「关掉这个页面」直连 `Ctrl+W`；修复 `taskmgr.exe` 等 `winerror=740` 提权启动误报「窗口未出现」；拦截无桌面动词残句（如「要去成都。」）；同步 `run.steer` 协议规范，全量 **1,854** 条测试零失败通过。
+
 ### v0.2.6 更新内容
 
 - **修复 UIA `#N` 元素 100% 丢失的严重性能 Bug（`elements.py:152`）**：解析 `open_windows` 时海象运算符 `w := _clean_text(x)` 覆盖了帧宽 `w = 960`（变成最后一个窗口标题字符串），导致 `ElementTable.fits(960, 540)` 永远返回 `False`——近期 **55/55 轮全部 `elements: 0`**，每轮白等 `420 ms` 超时、被迫触发 `41.8%` `inspect` 与大量 `wait`，且弹窗/风险弹窗检测和 `close_targets_arrived()` 全部失效。已改为 `win :=` 并补回归单测。
@@ -187,7 +193,7 @@
 > **最省心推荐配置（共 2 个 API Key）**：`主大脑 = DeepSeek V4.1 Flash Key` + `语音识别 = 豆包 Seed-ASR 2.0 Key` + `语音播报 = 微软神经语音晓晓（免费免 Key）`。
 
 ### 第 1 步：安装与启动
-- **独立安装包（推荐）**：前往 [Releases](https://github.com/wawo-123/freedive/releases) 下载 `Freedive-Windows-0.2.6-x64.msi` 并双击安装（内置独立 Python 3.13 运行时、Edge Neural TTS、UIA 与回声消除组件，无需预装开发环境）。
+- **独立安装包（推荐）**：前往 [Releases](https://github.com/wawo-123/freedive/releases) 下载 `Freedive-Windows-0.2.7-x64.msi` 并双击安装（内置独立 Python 3.13 运行时、Edge Neural TTS、UIA 与回声消除组件，无需预装开发环境）。
 - **源码运行**：
   ```powershell
   git clone https://github.com/wawo-123/freedive.git

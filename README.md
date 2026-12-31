@@ -32,6 +32,12 @@
 | --- | --- |
 | ![Live voice captions](docs/listening.png) | ![Verified calculator receipt](docs/receipt.png) |
 
+### What changed in v0.2.7
+
+- **Eliminated accidental mouse/key task aborts (`winapp/main.py`, `winapp/hotkey.py`, `winapp/client.py`)**: Mined 689 real desktop runs and found passive cursor drift (`user_input:mouse_move`, 66 runs) and modifier/post-speech key taps (`key_down`, 7 runs) accounted for >54% of stopped tasks. Passive `mouse_move` no longer hard-kills running tasks; user takeover now triggers on deliberate clicks (`mouse_down`), wheel scroll (`scroll`), `Double-Esc`, voice `"停/取消"`, or non-modifier key presses after a `300 ms` start-of-task grace window (ignoring `Shift/Ctrl/Alt/Win/CapsLock/Volume/Media` keys), and input takeover hooks only arm in `Drive` mode.
+- **Provider resilience & auto-recovery (`providers/breaker.py`, `brain/loop.py`, `painter/studio.py`)**: Shortened `ProviderCircuitBreaker` default cooldowns from `45s / 60s` to `5s / 8s` (preventing minute-long lockouts after a brief local proxy hiccup), added single-shot anti-repetition retry when a non-game planner turn aborts with `"模型的正文陷入了循环"` before dispatching actions, and added transport/timeout/loop retry inside `Studio._json` art requests.
+- **Accurate multi-turn recovery status & window routing (`winapp/client.py`, `brain/guard.py`, `instant.py`, `act/win_open.py`, `audio/utterance_guard.py`)**: Multi-turn Brain tasks that recover from an intermediate `stale_target` and finish `done` now report clean `submitted / done` instead of false `partial`; excluded compound browser+site & page phrases (`打开浏览器进入Bilibili`, `关掉这个页面`) from `simple_window_task`, wired `关掉这个页面` → `Ctrl+W`, handled UAC-elevated launches (`winerror=740`, e.g. `打开进程管理器`), guarded clipped non-command fragments (`要去成都。`), synced `run.steer` across the v1 JSON Schema & Swift protocol spec, and passed all **1,854** tests (`0 failed`).
+
 ### What changed in v0.2.6
 
 - **Fixed 100% dropped UIA `#N` elements (`elements.py:152`)**: A walrus variable collision (`w := _clean_text(x)` while building `open_windows`) overwrote frame width `w = 960` with the last window title string, causing `ElementTable.fits(960, 540)` to return `False` on every frame (55/55 recent turns saw `elements: 0`, forcing a `420 ms` dead wait per turn, `41.8%` `inspect` turns, and disabling `#N` clicks, popup/modal checks, and `close_targets_arrived()`). Renamed to `win :=` and added a regression test.
@@ -186,7 +192,7 @@ Same `Studio` freehand pipeline (`paint_mode="direct"`, `paint_rounds=3`, `paint
 > **Easiest recommended combo (2 API keys total)**: `Main Brain = DeepSeek V4.1 Flash key` + `Cloud STT = Doubao Seed-ASR 2.0 key` + `TTS = free Microsoft Neural Voice`.
 
 ### 1. Install & Launch
-- **Standalone MSI Installer (Recommended)**: Download `Freedive-Windows-0.2.6-x64.msi` from [Releases](https://github.com/wawo-123/freedive/releases) and run it (CPython 3.13 + Edge Neural TTS + native runtime bundled).
+- **Standalone MSI Installer (Recommended)**: Download `Freedive-Windows-0.2.7-x64.msi` from [Releases](https://github.com/wawo-123/freedive/releases) and run it (CPython 3.13 + Edge Neural TTS + native runtime bundled).
 - **Run from Source**:
   ```powershell
   git clone https://github.com/wawo-123/freedive.git

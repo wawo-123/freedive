@@ -8,7 +8,7 @@ import time
 class ProviderCircuitBreaker:
     """Tracks transient provider failures (429 / timeout / 5xx) and cools down unhealthy routes."""
 
-    def __init__(self, *, failure_threshold: int = 2, cooldown_s: float = 45.0, rate_limit_cooldown_s: float = 60.0) -> None:
+    def __init__(self, *, failure_threshold: int = 2, cooldown_s: float = 5.0, rate_limit_cooldown_s: float = 8.0) -> None:
         self.failure_threshold = max(1, int(failure_threshold))
         self.cooldown_s = float(cooldown_s)
         self.rate_limit_cooldown_s = float(rate_limit_cooldown_s)

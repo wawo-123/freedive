@@ -238,6 +238,11 @@ _DRAW_TASK = re.compile(
     r"画图|画板|画布|绘制|笔画|手绘|绘画|素描|涂鸦|画(?:一|个|朵|只|条|幅|张)|"
     r"\b(?:draw(?:ing)?|paint(?:ing)?|sketch(?:ing)?|mspaint)\b", re.I,
 )
+_PAINT_COLOR_TASK = re.compile(
+    r"上色|上个色|涂色|填色|填充|着色|颜料|油漆桶|"
+    r"(?:换|改|涂|填).{0,8}[红橙黄绿青蓝紫粉黑白灰金银棕褐]色?",
+    re.I,
+)
 
 
 def global_shortcut(cmd: Command) -> bool:
@@ -700,6 +705,7 @@ class Brain:
             and not self._playing_game()
             and cmd.verb == "click"
             and not _DRAW_TASK.search(self.task or "")
+            and not _PAINT_COLOR_TASK.search(self.task or "")
             and not re.search(r"两下|两次|连点|三下|三次|再点|双击|多点|twice|again|\d+\s*[次下]|times", self.task or "", re.I)
         ):
             cx, cy = cmd.args.get("x"), cmd.args.get("y")
@@ -1125,9 +1131,8 @@ class Brain:
                 ):
                     note = (
                         f"Note: Screen still looks visually unchanged right after the last action "
-                        f"({last_action_age_ms} ms ago). If the click already hit the requested button/tab/checkbox "
-                        "(e.g. a web button that only emits a background event or toggles state), write done instead of "
-                        "clicking it again; if the app may still be loading, write wait 300."
+                        f"({last_action_age_ms} ms ago). If that click already hit a background/toggle button, "
+                        "write done; if the app is still loading, write wait 300 instead of repeating."
                     )
                 else:
                     note = (
@@ -1879,7 +1884,8 @@ class Brain:
                 if self._model_failed and self._playing_game() and "正文陷入了循环" in str(exc):
                     result.status, result.error = "error", "模型重复生成游戏指令，已停止本轮，未自动重试"
                     break
-                wait = blip_delay(exc) if self._model_failed else None
+                is_rep_loop = bool(self._model_failed and "正文陷入了循环" in str(exc))
+                wait = (0.35 if is_rep_loop else blip_delay(exc)) if self._model_failed else None
                 if (wait is None or self._turn_retried_once or self._turn_dispatched
                         or self.interrupted.is_set() or self.killswitch.stopped):
                     result.status, result.error = "error", f"{type(exc).__name__}: {str(exc)[:300]}"
@@ -1887,7 +1893,13 @@ class Brain:
                 retried_turn = turn
                 self.print(f"model unavailable before any action; retrying once in {wait:.1f}s")
                 self._log("turn_retry", turn=turn, error=str(exc)[:500], wait_s=wait)
-                self.feedback = prior_feedback + ["No action was sent. Replan on the latest frame."]
+                retry_hint = (
+                    "No action was sent because the previous reply entered a repetition loop. "
+                    "Replan on the latest frame and emit at most 1-2 short command lines with no repeats."
+                    if is_rep_loop
+                    else "No action was sent. Replan on the latest frame."
+                )
+                self.feedback = prior_feedback + [retry_hint]
                 self.extra_images = prior_images
                 await self._retry_notice(wait)
                 until = time.monotonic() + wait
