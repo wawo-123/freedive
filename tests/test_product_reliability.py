@@ -148,3 +148,52 @@ def test_elevated_winerror_740_launch_succeeds_without_false_window_missing(monk
     ok, msg = win_open.open_target("进程管理器")
     assert ok and "elevated" in msg.lower()
     startfile.assert_called_once_with(str(exe))
+
+
+def test_repeated_draw_drag_sequence_is_stopped_by_run_guard():
+    brain, _provider, _backend, _ = make(
+        [
+            "click 100 100\nclick 200 100\ndrag 300 300 400 400\nwait 50\n",
+            "click 100 100\nclick 200 100\ndrag 300 300 400 400\nwait 50\n",
+            "click 100 100\nclick 200 100\ndrag 300 300 400 400\nwait 50\n",
+            'done "should not reach"\n',
+        ],
+        max_turns=5,
+        early_done_threshold=None,
+        verify_done=False,
+        app_response_timeout_s=0.01,
+    )
+    brain.cfg.dry_run = False
+    result = asyncio.run(brain.run("嗯，在旁边再画一个绿色的。"))
+    assert result.status == "stopped"
+    assert "重复执行" in result.summary
+
+
+def test_opened_state_resets_across_tasks_and_trailing_drag_after_paint_is_skipped():
+    brain, _provider, backend, _ = make(
+        ['open "Notepad"\ndone "ok"\n', 'done "second task"\n'],
+        max_turns=3,
+        early_done_threshold=None,
+        verify_done=False,
+    )
+    brain.cfg.dry_run = False
+    r1 = asyncio.run(brain.run("打开记事本"))
+    assert r1.status == "done"
+    assert brain._opened == "Notepad"
+    r2 = asyncio.run(brain.run("第二个任务"))
+    assert r2.status == "done"
+    assert brain._opened is None
+
+    # Same-turn click/drag emitted right after `paint` must be skipped to prevent squiggles.
+    brain2, _p2, backend2, _ = make(
+        ['paint "蓝色的爱心"\ndrag 100 100 200 200\nclick 300 300\n', 'done "ok"\n'],
+        max_turns=3,
+        early_done_threshold=None,
+        verify_done=False,
+    )
+    brain2.cfg.dry_run = False
+    r3 = asyncio.run(brain2.run("画一个蓝色的爱心"))
+    assert r3.status == "done"
+    assert not any(e.kind in ("mouse_down", "mouse_move") for e in backend2.posted)
+
+

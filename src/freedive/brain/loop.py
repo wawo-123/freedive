@@ -397,6 +397,9 @@ class Brain:
         # Verbs this turn ran (refused and denied lines included): a turn of
         # only say (and note/task) lines is a question to the user.
         self._turn_verbs: set[str] = set()
+        self._turn_paint_called = False
+        self._refused_protected_closes: set[str] = set()
+        self._closed_targets: set[str] = set()
         self._guard = RunGuard()
         self._paint_guard = PaintEditGuard()
         self._turn_drawn = 0
@@ -605,7 +608,7 @@ class Brain:
         if cmd.verb == "inspect":
             self._inspected = True
         elif self._inspected and not self.cfg.guide and cmd.verb in (
-            "click", "double", "drag", "type", "el_press", "el_type", "el_rclick"
+            "click", "double", "drag", "stroke", "paint", "type", "el_press", "el_type", "el_rclick"
         ):
             # Never execute blind clicks/keys right after `inspect` before the model sees the zoom crop.
             if assessment is not None:
@@ -615,6 +618,20 @@ class Brain:
             self.confirmed.append(f"{cmd.as_written} (skipped: read inspect zoom next turn first)")
             self.feedback.append(
                 f"Skipped {cmd.as_written}: stop the turn right after `inspect` and wait for the zoomed image next turn before clicking or typing."
+            )
+            self._finish_timing(timing)
+            return
+        if cmd.verb == "paint":
+            self._turn_paint_called = True
+        elif self._turn_paint_called and not self.cfg.guide and cmd.verb in ("click", "double", "drag", "stroke"):
+            if assessment is not None:
+                assessment.cancel()
+            timing.dispatched_t = self.clock.now()
+            timing.extra["verdict"] = "skip_after_paint"
+            self.confirmed.append(f"{cmd.as_written} (skipped: wait for paint result first)")
+            self.feedback.append(
+                f"Skipped {cmd.as_written}: `paint` already ran in this turn. Do NOT draw manually with click/drag/stroke; "
+                "stop the turn and inspect the updated canvas or report the paint result."
             )
             self._finish_timing(timing)
             return
@@ -910,7 +927,7 @@ class Brain:
                     cmd.verb == "stroke" or (cmd.verb == "drag" and _DRAW_TASK.search(self.task))
                 ):
                     self._turn_drawn += 1
-                    self._guard = RunGuard()  # reset at the stroke, not after later commands
+                    self._guard.reset_after_stroke()
                     self._paint_guard.record_brushwork()
         status = "ok" if res.error is None else f"error: {res.error}"
         if self.cfg.dry_run and res.events:
@@ -961,6 +978,12 @@ class Brain:
                     f"{cmd.as_written} REFUSED (PROTECTED APP): {res.error}. "
                     "Do NOT retry closing this protected app. Finish any other non-protected targets and immediately call `done` "
                     "explaining that this protected window was refused."
+                )
+            elif cmd.verb == "paint":
+                self.feedback.append(
+                    f"PAINT FAILED: {res.error}. "
+                    "Do NOT fall back to manual mouse `drag`/`click`/`stroke` loops on the canvas. "
+                    "Report the exact error concisely with `say` and immediately call `done`."
                 )
             else:
                 self.feedback.append(f"{cmd.as_written} failed: {res.error}")
@@ -1773,6 +1796,8 @@ class Brain:
         self._turn_alt_f4_sent = False
         self._opened_targets.clear()
         self._opened_sites.clear()
+        self._turn_paint_called = False
+        self._opened = None
         self._refused_protected_closes: set[str] = set()
         self._closed_targets: set[str] = set()
         start_window_title = (self.table.window_title if self.table and self.table.window_title else "") or self.active_window_title()
@@ -1858,6 +1883,7 @@ class Brain:
             self._turn_typed_ok = False
             self._inspected = self._showed = self._refused_turn = False
             self._turn_verbs = set()
+            self._turn_paint_called = False
             self._guard.begin_turn()
             turn_task = asyncio.create_task(self._turn(turn))
             if early is not None:

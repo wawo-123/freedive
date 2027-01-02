@@ -139,11 +139,20 @@ class RunGuard:
         self._in_turn = True
         self._turn_cmds = []
 
+    def reset_after_stroke(self) -> None:
+        """Reset single-command/click counters after real brushwork while keeping turn-cycle history."""
+        self._last_cmd = ""
+        self._repeat_count = 0
+        self._last_click = None
+        self._click_count = 0
+
     def check_command(self, cmd: Command) -> GuardSignal | None:
         if cmd.verb in ("wait", "say", "note", "inspect", "move"):
             # Waiting or narrating between retries is not a new action.
             return None
         if cmd.verb in ("stroke", "drag", "scroll", "done"):
+            if cmd.verb in ("drag", "stroke") and self._in_turn:
+                self._turn_cmds.append(" ".join(cmd.raw.strip().lower().split()))
             self._last_click = None
             self._click_count = 0
             # Drawing strokes / scrolling legitimately repeat sequentially

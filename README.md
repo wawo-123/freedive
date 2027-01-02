@@ -32,6 +32,12 @@
 | --- | --- |
 | ![Live voice captions](docs/listening.png) | ![Verified calculator receipt](docs/receipt.png) |
 
+### What changed in v0.2.8
+
+- **Fixed `RunGuard` wipe & repeated `drag`/`stroke` loops in drawing tasks (`brain/guard.py`, `brain/loop.py`)**: Replaced `self._guard = RunGuard()` (which wiped cross-turn `_recent_turn_sigs` and `_no_change_turns` on every `drag` when the task contained `画`) with `reset_after_stroke()`, and recorded `drag`/`stroke` inside `_turn_cmds` so 3× repeated multi-step drawing cycles now trip automatically instead of looping forever.
+- **Blocked manual canvas squiggles after `paint` & `inspect` (`brain/loop.py`)**: Added explicit feedback on `paint` failure forbidding fallback manual `drag`/`click`/`stroke` loops, skipped same-turn canvas `click`/`double`/`drag`/`stroke` emitted right after `paint`, and extended `skip_after_inspect` to cover `stroke` and `paint`.
+- **Cross-task state hygiene (`brain/loop.py`)**: Reset `self._opened = None` in `Brain._run()` (preventing stale `done_check` refusals across sequential tasks on the same `Brain` instance) and initialized `_turn_paint_called`, `_refused_protected_closes`, and `_closed_targets` in `__init__`.
+
 ### What changed in v0.2.7
 
 - **Eliminated accidental mouse/key task aborts (`winapp/main.py`, `winapp/hotkey.py`, `winapp/client.py`)**: Mined 689 real desktop runs and found passive cursor drift (`user_input:mouse_move`, 66 runs) and modifier/post-speech key taps (`key_down`, 7 runs) accounted for >54% of stopped tasks. Passive `mouse_move` no longer hard-kills running tasks; user takeover now triggers on deliberate clicks (`mouse_down`), wheel scroll (`scroll`), `Double-Esc`, voice `"停/取消"`, or non-modifier key presses after a `300 ms` start-of-task grace window (ignoring `Shift/Ctrl/Alt/Win/CapsLock/Volume/Media` keys), and input takeover hooks only arm in `Drive` mode.
@@ -192,7 +198,7 @@ Same `Studio` freehand pipeline (`paint_mode="direct"`, `paint_rounds=3`, `paint
 > **Easiest recommended combo (2 API keys total)**: `Main Brain = DeepSeek V4.1 Flash key` + `Cloud STT = Doubao Seed-ASR 2.0 key` + `TTS = free Microsoft Neural Voice`.
 
 ### 1. Install & Launch
-- **Standalone MSI Installer (Recommended)**: Download `Freedive-Windows-0.2.7-x64.msi` from [Releases](https://github.com/wawo-123/freedive/releases) and run it (CPython 3.13 + Edge Neural TTS + native runtime bundled).
+- **Standalone MSI Installer (Recommended)**: Download `Freedive-Windows-0.2.8-x64.msi` from [Releases](https://github.com/wawo-123/freedive/releases) and run it (CPython 3.13 + Edge Neural TTS + native runtime bundled).
 - **Run from Source**:
   ```powershell
   git clone https://github.com/wawo-123/freedive.git

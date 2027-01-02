@@ -32,6 +32,12 @@
 | --- | --- |
 | ![实时语音字幕与音量反馈](docs/listening.png) | ![核对后的计算器执行回执](docs/receipt.png) |
 
+### v0.2.8 更新内容
+
+- **修复画图任务 `RunGuard` 被整对象清零与重复 `drag`/`stroke` 死循环（`brain/guard.py`、`brain/loop.py`）**：将 `drag`/`stroke` 时 `self._guard = RunGuard()` 改为 `reset_after_stroke()`（保留跨轮 `_recent_turn_sigs` 与 `_no_change_turns`），并把 `drag`/`stroke` 记入 `_turn_cmds`，连续 3 轮相同多步操作序列现可自动熔断停止。
+- **阻止 `paint` 失败或同轮后继续手动乱涂画布（`brain/loop.py`）**：`paint` 失败后强制禁止回退手动 `drag`/`click`/`stroke`，直接播报原因并 `done`；同轮 `paint` 后紧跟的手动画布操作自动跳过；`skip_after_inspect` 补齐拦截 `stroke` 与 `paint`。
+- **修复跨任务状态残留（`brain/loop.py`）**：在 `Brain._run()` 重置 `self._opened = None`（避免上一任务打开的应用在下一任务误触发 `done_check` 拒绝），并在 `__init__` 补齐 `_turn_paint_called`、`_refused_protected_closes`、`_closed_targets`。
+
 ### v0.2.7 更新内容
 
 - **根除手部微移鼠标与松键误杀任务（`winapp/main.py`、`winapp/hotkey.py`、`winapp/client.py`）**：基于 689 条真实桌面运行记录排查，被动鼠标微移（`user_input:mouse_move`，66 次）与说完话松开修饰键/音量键（7 次）占历史中断任务 54% 以上。现已取消被动 `mouse_move` 强杀任务，保留**点击鼠标、滚轮、连按两下 `Esc`、语音说「停/取消」、主动按非修饰键**（带 `300 ms` 启动防抖并过滤 `Shift/Ctrl/Alt/Win/CapsLock/音量/媒体键`）立即接管，且仅在 `Drive` 模式挂载输入接管钩子。
@@ -193,7 +199,7 @@
 > **最省心推荐配置（共 2 个 API Key）**：`主大脑 = DeepSeek V4.1 Flash Key` + `语音识别 = 豆包 Seed-ASR 2.0 Key` + `语音播报 = 微软神经语音晓晓（免费免 Key）`。
 
 ### 第 1 步：安装与启动
-- **独立安装包（推荐）**：前往 [Releases](https://github.com/wawo-123/freedive/releases) 下载 `Freedive-Windows-0.2.7-x64.msi` 并双击安装（内置独立 Python 3.13 运行时、Edge Neural TTS、UIA 与回声消除组件，无需预装开发环境）。
+- **独立安装包（推荐）**：前往 [Releases](https://github.com/wawo-123/freedive/releases) 下载 `Freedive-Windows-0.2.8-x64.msi` 并双击安装（内置独立 Python 3.13 运行时、Edge Neural TTS、UIA 与回声消除组件，无需预装开发环境）。
 - **源码运行**：
   ```powershell
   git clone https://github.com/wawo-123/freedive.git
